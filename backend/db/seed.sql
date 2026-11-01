@@ -1,0 +1,1 @@
+-- Sample data shared by SQLite and Postgres. Run on a fresh database only.

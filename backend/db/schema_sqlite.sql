@@ -1,0 +1,1 @@
+-- SQLite schema: tables + TripSummary view. See plan.md §3.

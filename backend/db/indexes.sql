@@ -1,0 +1,1 @@
+-- Stage 3 indexes. See plan.md §9.

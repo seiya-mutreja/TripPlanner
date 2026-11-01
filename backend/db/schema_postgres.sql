@@ -1,0 +1,1 @@
+-- Postgres schema (Stage 3). Same as schema_sqlite.sql except PK syntax + day count.
