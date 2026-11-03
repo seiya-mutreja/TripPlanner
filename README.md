@@ -11,11 +11,11 @@ A database-backed web app for planning trips: pick a destination, dates and a bu
 ```bash
 cp .env.example .env
 uv sync
-rm -f trips.db
-sqlite3 trips.db < db/schema_sqlite.sql
-sqlite3 trips.db < db/seed.sql
+uv run python init_db.py
 uv run uvicorn main:app --reload
 ```
+
+`init_db.py` deletes `trips.db` (if it exists) and rebuilds it from `db/schema_sqlite.sql` and `db/seed.sql`. Run it again any time you want a fresh copy of the sample data.
 
 **Frontend** (from `frontend/`):
 
@@ -38,3 +38,5 @@ Then open http://localhost:5173.
 | 10/31 | Claude Code | Generated `backend/db/seed.sql` (5 destinations, 40 activities, 18 trips, 93 itinerary rows) | SQL checks: no foreign-key errors, every activity is in its trip's city, every `day_number` is within the trip length; checked the `TripSummary` totals |
 | 11/2 | Claude Code | Wrote lookup endpoints (`routes/lookups.py`), `GET /api/trips`, `fetch_all` helper in `db.py`, router wiring in `main.py` | Called each endpoint against the seeded DB; checked row counts, ordering, and that a missing `destination_id` returns 422 |
 | 11/2 | Claude Code | Frontend wiring: Vite `/api` proxy, `getJSON` helper, React Router routes + nav bar in `App.jsx`, basic nav/layout CSS | Ran both servers; all routes load, `/api/trips` returns 18 trips through the proxy; ESLint clean |
+| 11/2 | Claude Code | Wrote `init_db.py` to rebuild the database from the schema and seed files | Ran it twice on a scratch database; counts matched the existing `trips.db` (18 trips, 93 itinerary rows, 5 over budget) and deleting a trip cascaded to its itinerary rows |
+| 11/2 | Claude Code | Built `TripsPage` (trips table from `GET /api/trips`, over-budget highlighting, Edit links) and table CSS | Opened `/trips` in the browser: all 18 seeded trips shown, over-budget rows highlighted, no console errors |
