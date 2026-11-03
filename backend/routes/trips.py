@@ -1,7 +1,7 @@
 # Trip CRUD endpoints under /api/trips. See plan.md §4.
 from fastapi import APIRouter
 
-from routes.lookups import fetch_all
+from db import fetch_all
 
 router = APIRouter(prefix="/api")
 

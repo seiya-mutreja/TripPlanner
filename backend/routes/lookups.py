@@ -1,14 +1,9 @@
 # Dropdown/checkbox data endpoints: /api/destinations, /api/categories, /api/travelers, /api/activities. See plan.md §6.
 from fastapi import APIRouter
 
-from db import engine, text
+from db import fetch_all
 
 router = APIRouter(prefix="/api")
-
-
-def fetch_all(sql, params=None):
-    with engine.connect() as conn:
-        return conn.execute(text(sql), params or {}).mappings().all()
 
 
 @router.get("/destinations")

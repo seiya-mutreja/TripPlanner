@@ -1,15 +1,31 @@
-import { useEffect, useState } from 'react'
+import { NavLink, Navigate, Route, Routes } from 'react-router-dom'
+import './App.css'
+import TripsPage from './pages/TripsPage.jsx'
+import TripFormPage from './pages/TripFormPage.jsx'
+import ReportPage from './pages/ReportPage.jsx'
 
 function App() {
-  const [message, setMessage] = useState('')
+  return (
+    <>
+      <nav className="nav">
+        <span className="brand">Trip Planner</span>
+        <NavLink to="/trips" end>Trips</NavLink>
+        <NavLink to="/trips/new">New Trip</NavLink>
+        <NavLink to="/report">Report</NavLink>
+      </nav>
 
-  useEffect(() => {
-    fetch('http://127.0.0.1:8000/')
-      .then(res => res.json())
-      .then(data => setMessage(data.message))
-  }, [])
-
-  return <h1>{message || 'Loading...'}</h1>
+      <main className="page">
+        <Routes>
+          <Route path="/" element={<Navigate to="/trips" replace />} />
+          <Route path="/trips" element={<TripsPage />} />
+          <Route path="/trips/new" element={<TripFormPage />} />
+          <Route path="/trips/:id/edit" element={<TripFormPage />} />
+          <Route path="/report" element={<ReportPage />} />
+          <Route path="*" element={<h1>Page not found</h1>} />
+        </Routes>
+      </main>
+    </>
+  )
 }
 
 export default App
