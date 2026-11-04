@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { getJSON } from '../api.js'
+import { getJSON, sendJSON } from '../api.js'
 
 const money = (n) => `$${Number(n).toFixed(2)}`
 
@@ -8,6 +8,7 @@ export default function TripsPage() {
   const [trips, setTrips] = useState([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(null)
+  const [deleteError, setDeleteError] = useState(null)
 
   // Load every trip from the TripSummary view (GET /api/trips)
   useEffect(() => {
@@ -16,6 +17,18 @@ export default function TripsPage() {
       .catch((err) => setError(err.message))
       .finally(() => setLoading(false))
   }, [])
+
+  // DELETE /api/trips/:id — the database cascade removes its itinerary rows
+  async function handleDelete(trip) {
+    if (!window.confirm(`Delete "${trip.title}"? This also removes its itinerary.`)) return
+    setDeleteError(null)
+    try {
+      await sendJSON('DELETE', `/api/trips/${trip.trip_id}`)
+      setTrips((prev) => prev.filter((t) => t.trip_id !== trip.trip_id))
+    } catch (err) {
+      setDeleteError(`Could not delete "${trip.title}": ${err.message}`)
+    }
+  }
 
   if (loading) return <p>Loading trips…</p>
   if (error) return <p className="error">Could not load trips: {error}</p>
@@ -26,6 +39,8 @@ export default function TripsPage() {
         <h1>Trips</h1>
         <Link className="button" to="/trips/new">+ New Trip</Link>
       </div>
+
+      {deleteError && <p className="error">{deleteError}</p>}
 
       {trips.length === 0 ? (
         <p>No trips yet.</p>
@@ -58,8 +73,11 @@ export default function TripsPage() {
                   {t.over_budget ? <span className="badge">over budget</span> : null}
                 </td>
                 <td>{money(t.budget)}</td>
-                <td>
+                <td className="nowrap">
                   <Link to={`/trips/${t.trip_id}/edit`}>Edit</Link>
+                  <button className="link-button danger" onClick={() => handleDelete(t)}>
+                    Delete
+                  </button>
                 </td>
               </tr>
             ))}

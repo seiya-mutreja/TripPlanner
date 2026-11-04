@@ -1,1 +1,78 @@
 # Pydantic request models (TripIn, ItineraryItem). See plan.md §4.
+# FastAPI runs these checks before any SQL, and returns a 422 with the message if one fails.
+# The database constraints stay in place as a second line of defence.
+from datetime import date, time
+from decimal import Decimal
+
+from pydantic import BaseModel, ConfigDict, Field, model_validator
+
+
+class ItineraryItem(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True)
+
+    activity_id: int
+    day_number: int = Field(ge=1)
+    start_time: time
+    end_time: time
+    notes: str | None = Field(default=None, max_length=255)
+
+    @model_validator(mode="after")
+    def check_times(self):
+        if self.end_time <= self.start_time:
+            raise ValueError(f"Day {self.day_number}: end time must be after start time")
+        return self
+
+    def params(self, trip_id):
+        """Bind parameters for INSERT INTO TripActivities (times as zero-padded 'HH:MM')."""
+        return {
+            "trip_id": trip_id,
+            "activity_id": self.activity_id,
+            "day_number": self.day_number,
+            "start_time": self.start_time.strftime("%H:%M"),
+            "end_time": self.end_time.strftime("%H:%M"),
+            "notes": self.notes or None,
+        }
+
+
+class TripIn(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True)
+
+    title: str = Field(min_length=1, max_length=150)
+    traveler_id: int
+    destination_id: int
+    start_date: date
+    end_date: date
+    budget: Decimal = Field(ge=0, max_digits=10, decimal_places=2)
+    itinerary: list[ItineraryItem] = []
+
+    @model_validator(mode="after")
+    def check_trip(self):
+        if self.end_date < self.start_date:
+            raise ValueError("End date must be on or after start date")
+
+        num_days = (self.end_date - self.start_date).days + 1
+        for item in self.itinerary:
+            if item.day_number > num_days:
+                raise ValueError(f"Day {item.day_number} is past the end of a {num_days}-day trip")
+
+        # Two activities on the same day may not overlap (the UNIQUE constraint only
+        # catches an identical start time).
+        ordered = sorted(self.itinerary, key=lambda i: (i.day_number, i.start_time))
+        for prev, cur in zip(ordered, ordered[1:]):
+            if prev.day_number == cur.day_number and cur.start_time < prev.end_time:
+                raise ValueError(
+                    f"Day {cur.day_number}: activities at {prev.start_time:%H:%M} "
+                    f"and {cur.start_time:%H:%M} overlap"
+                )
+        return self
+
+    def params(self):
+        """Bind parameters for INSERT/UPDATE on Trips (dates as ISO strings)."""
+        return {
+            "title": self.title,
+            "traveler_id": self.traveler_id,
+            "destination_id": self.destination_id,
+            "start_date": self.start_date.isoformat(),
+            "end_date": self.end_date.isoformat(),
+            "budget": float(self.budget),  # sqlite3 can't bind Decimal
+        }
