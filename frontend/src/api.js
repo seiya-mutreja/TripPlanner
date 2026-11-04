@@ -3,7 +3,8 @@
 export async function getJSON(path) {
   const res = await fetch(path)
   if (!res.ok) {
-    throw new Error(`GET ${path} failed: ${res.status}`)
+    const data = await res.json().catch(() => null)
+    throw new Error(errorMessage(data) || `GET ${path} failed: ${res.status}`)
   }
   return res.json()
 }

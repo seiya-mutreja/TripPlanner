@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { useNavigate, useParams } from 'react-router-dom'
+import { useLocation, useNavigate, useParams } from 'react-router-dom'
 import { getJSON, sendJSON } from '../api.js'
 import { Stamp } from '../components/Decor.jsx'
 
@@ -44,6 +44,8 @@ export default function TripFormPage() {
   const { id } = useParams() // undefined on /trips/new
   const isEdit = Boolean(id)
   const navigate = useNavigate()
+  // Pages like the report pass where to go back to (with their filters); default is the trips list
+  const returnTo = useLocation().state?.returnTo ?? '/trips'
 
   const [trip, setTrip] = useState(EMPTY_TRIP)
   const [rows, setRows] = useState([])
@@ -146,7 +148,7 @@ export default function TripFormPage() {
     try {
       if (isEdit) await sendJSON('PUT', `/api/trips/${id}`, body)
       else await sendJSON('POST', '/api/trips', body)
-      navigate('/trips')
+      navigate(returnTo)
     } catch (err) {
       setError(err.message)
       setSaving(false)
@@ -316,7 +318,7 @@ export default function TripFormPage() {
         <button type="submit" className="button" disabled={saving}>
           {saving ? 'Saving…' : isEdit ? 'Save changes' : 'Create trip'}
         </button>
-        <button type="button" className="link-button" onClick={() => navigate('/trips')}>
+        <button type="button" className="link-button" onClick={() => navigate(returnTo)}>
           Cancel
         </button>
       </div>
