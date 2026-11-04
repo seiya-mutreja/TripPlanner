@@ -38,6 +38,9 @@
   background: var(--accent);
   color: #fff;
   text-decoration: none;
+  border: none;
+  font: inherit;
+  cursor: pointer;
 }
 
 .data-table {
@@ -89,4 +92,84 @@
 
 .link-button.danger {
   color: #dc2626;
+}
+
+.button:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.secondary-button {
+  margin-top: 12px;
+  padding: 6px 14px;
+  border: 1px solid var(--accent-border);
+  border-radius: 6px;
+  background: var(--accent-bg);
+  color: var(--accent);
+  font: inherit;
+  cursor: pointer;
+}
+
+.form-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px 24px;
+  margin-bottom: 32px;
+}
+
+.form-grid .span-2 {
+  grid-column: span 2;
+}
+
+.trip-form label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  color: var(--text-h);
+  font-size: 15px;
+}
+
+.trip-form input,
+.trip-form select {
+  padding: 6px 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg);
+  color: var(--text-h);
+  font: inherit;
+  font-size: 15px;
+}
+
+.trip-form .itinerary input,
+.trip-form .itinerary select {
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.trip-form .itinerary .day-input {
+  width: 64px;
+}
+
+.trip-length {
+  align-self: end;
+  padding-bottom: 8px;
+}
+
+.notice {
+  margin-bottom: 12px;
+  padding: 8px 12px;
+  border-radius: 6px;
+  background: var(--accent-bg);
+  color: var(--text-h);
+}
+
+.form-error {
+  margin-top: 16px;
+}
+
+.form-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 24px;
 }

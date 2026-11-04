@@ -18,8 +18,8 @@ function App() {
         <Routes>
           <Route path="/" element={<Navigate to="/trips" replace />} />
           <Route path="/trips" element={<TripsPage />} />
-          <Route path="/trips/new" element={<TripFormPage />} />
-          <Route path="/trips/:id/edit" element={<TripFormPage />} />
+          <Route path="/trips/new" element={<TripFormPage key="new" />} />
+          <Route path="/trips/:id/edit" element={<TripFormPage key="edit" />} />
           <Route path="/report" element={<ReportPage />} />
           <Route path="*" element={<h1>Page not found</h1>} />
         </Routes>
