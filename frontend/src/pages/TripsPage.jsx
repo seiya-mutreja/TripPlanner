@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { getJSON, sendJSON } from '../api.js'
+import { Postmark } from '../components/Decor.jsx'
 
 const money = (n) => `$${Number(n).toFixed(2)}`
 
@@ -36,7 +37,10 @@ export default function TripsPage() {
   return (
     <>
       <div className="page-header">
-        <h1>Trips</h1>
+        <div className="title-group">
+          <h1>Trips</h1>
+          <Postmark />
+        </div>
         <Link className="button" to="/trips/new">+ New Trip</Link>
       </div>
 
@@ -45,44 +49,46 @@ export default function TripsPage() {
       {trips.length === 0 ? (
         <p>No trips yet.</p>
       ) : (
-        <table className="data-table">
-          <thead>
-            <tr>
-              <th>Title</th>
-              <th>Traveler</th>
-              <th>City</th>
-              <th>Dates</th>
-              <th>Days</th>
-              <th>Activities</th>
-              <th>Est. cost</th>
-              <th>Budget</th>
-              <th></th>
-            </tr>
-          </thead>
-          <tbody>
-            {trips.map((t) => (
-              <tr key={t.trip_id} className={t.over_budget ? 'over-budget' : ''}>
-                <td>{t.title}</td>
-                <td>{t.traveler}</td>
-                <td>{t.city}</td>
-                <td className="nowrap">{t.start_date} → {t.end_date}</td>
-                <td>{t.num_days}</td>
-                <td>{t.num_activities}</td>
-                <td>
-                  {money(t.est_total)}
-                  {t.over_budget ? <span className="badge">over budget</span> : null}
-                </td>
-                <td>{money(t.budget)}</td>
-                <td className="nowrap">
-                  <Link to={`/trips/${t.trip_id}/edit`}>Edit</Link>
-                  <button className="link-button danger" onClick={() => handleDelete(t)}>
-                    Delete
-                  </button>
-                </td>
+        <div className="table-wrap">
+          <table className="data-table">
+            <thead>
+              <tr>
+                <th>Title</th>
+                <th>Traveler</th>
+                <th>City</th>
+                <th>Dates</th>
+                <th>Days</th>
+                <th>Activities</th>
+                <th>Est. cost</th>
+                <th>Budget</th>
+                <th></th>
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {trips.map((t) => (
+                <tr key={t.trip_id} className={t.over_budget ? 'over-budget' : ''}>
+                  <td>{t.title}</td>
+                  <td>{t.traveler}</td>
+                  <td>{t.city}</td>
+                  <td className="nowrap">{t.start_date} → {t.end_date}</td>
+                  <td>{t.num_days}</td>
+                  <td>{t.num_activities}</td>
+                  <td>
+                    {money(t.est_total)}
+                    {t.over_budget ? <span className="badge">over budget</span> : null}
+                  </td>
+                  <td>{money(t.budget)}</td>
+                  <td className="nowrap">
+                    <Link to={`/trips/${t.trip_id}/edit`}>Edit</Link>
+                    <button className="link-button danger" onClick={() => handleDelete(t)}>
+                      Delete
+                    </button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       )}
     </>
   )

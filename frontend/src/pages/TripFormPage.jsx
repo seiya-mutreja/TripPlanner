@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { getJSON, sendJSON } from '../api.js'
+import { Stamp } from '../components/Decor.jsx'
 
 const money = (n) => `$${Number(n).toFixed(2)}`
 
@@ -163,7 +164,10 @@ export default function TripFormPage() {
 
   return (
     <form className="trip-form" onSubmit={handleSubmit}>
-      <h1>{isEdit ? 'Edit Trip' : 'New Trip'}</h1>
+      <div className="page-header">
+        <h1>{isEdit ? 'Edit Trip' : 'New Trip'}</h1>
+        <Stamp art={isEdit ? 'mountains' : 'plane'} value="60¢" label={isEdit ? 'POSTCARD' : 'BON VOYAGE'} tilt={5} />
+      </div>
 
       <div className="form-grid">
         <label className="span-2">
@@ -224,7 +228,7 @@ export default function TripFormPage() {
 
       <div className="page-header">
         <h2>Itinerary</h2>
-        <p className={overBudget ? 'error' : ''}>
+        <p className={overBudget ? 'cost-note error' : 'cost-note'}>
           Est. cost {money(estTotal)}
           {trip.budget !== '' && ` of ${money(trip.budget)} budget`}
           {overBudget && ' — over budget'}
@@ -236,68 +240,70 @@ export default function TripFormPage() {
       {rows.length === 0 ? (
         <p>No activities yet.</p>
       ) : (
-        <table className="data-table itinerary">
-          <thead>
-            <tr>
-              <th>Day</th>
-              <th>Start</th>
-              <th>End</th>
-              <th>Activity</th>
-              <th>Notes</th>
-              <th></th>
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map((r) => (
-              <tr key={r.key}>
-                <td>
-                  <input
-                    type="number"
-                    required
-                    min="1"
-                    max={numDays ?? undefined}
-                    className="day-input"
-                    value={r.day_number}
-                    onChange={(e) => updateRow(r.key, { day_number: e.target.value })}
-                  />
-                </td>
-                <td>
-                  <input type="time" required value={r.start_time} onChange={(e) => updateRow(r.key, { start_time: e.target.value })} />
-                </td>
-                <td>
-                  <input type="time" required value={r.end_time} onChange={(e) => updateRow(r.key, { end_time: e.target.value })} />
-                </td>
-                <td>
-                  <select
-                    required
-                    disabled={!trip.destination_id}
-                    value={r.activity_id}
-                    onChange={(e) => updateRow(r.key, { activity_id: e.target.value })}
-                  >
-                    <option value="">{trip.destination_id ? 'Choose an activity…' : 'Pick a destination first'}</option>
-                    {activities.map((a) => (
-                      <option key={a.activity_id} value={a.activity_id}>
-                        {a.name} ({money(a.est_cost)}, {a.duration_min} min)
-                      </option>
-                    ))}
-                  </select>
-                </td>
-                <td>
-                  <input maxLength={255} value={r.notes} onChange={(e) => updateRow(r.key, { notes: e.target.value })} />
-                </td>
-                <td>
-                  <button
-                    type="button"
-                    className="link-button danger"
-                    onClick={() => setRows((prev) => prev.filter((x) => x.key !== r.key))}
-                  >
-                    Remove
-                  </button>
-                </td>
+        <div className="table-wrap">
+          <table className="data-table itinerary">
+            <thead>
+              <tr>
+                <th>Day</th>
+                <th>Start</th>
+                <th>End</th>
+                <th>Activity</th>
+                <th>Notes</th>
+                <th></th>
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {rows.map((r) => (
+                <tr key={r.key}>
+                  <td>
+                    <input
+                      type="number"
+                      required
+                      min="1"
+                      max={numDays ?? undefined}
+                      className="day-input"
+                      value={r.day_number}
+                      onChange={(e) => updateRow(r.key, { day_number: e.target.value })}
+                    />
+                  </td>
+                  <td>
+                    <input type="time" required value={r.start_time} onChange={(e) => updateRow(r.key, { start_time: e.target.value })} />
+                  </td>
+                  <td>
+                    <input type="time" required value={r.end_time} onChange={(e) => updateRow(r.key, { end_time: e.target.value })} />
+                  </td>
+                  <td>
+                    <select
+                      required
+                      disabled={!trip.destination_id}
+                      value={r.activity_id}
+                      onChange={(e) => updateRow(r.key, { activity_id: e.target.value })}
+                    >
+                      <option value="">{trip.destination_id ? 'Choose an activity…' : 'Pick a destination first'}</option>
+                      {activities.map((a) => (
+                        <option key={a.activity_id} value={a.activity_id}>
+                          {a.name} ({money(a.est_cost)}, {a.duration_min} min)
+                        </option>
+                      ))}
+                    </select>
+                  </td>
+                  <td>
+                    <input maxLength={255} value={r.notes} onChange={(e) => updateRow(r.key, { notes: e.target.value })} />
+                  </td>
+                  <td>
+                    <button
+                      type="button"
+                      className="link-button danger"
+                      onClick={() => setRows((prev) => prev.filter((x) => x.key !== r.key))}
+                    >
+                      Remove
+                    </button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       )}
 
       <button type="button" className="secondary-button" onClick={() => setRows((prev) => [...prev, newRow()])}>

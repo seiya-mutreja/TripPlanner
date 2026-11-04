@@ -1,5 +1,6 @@
 import { NavLink, Navigate, Route, Routes } from 'react-router-dom'
 import './App.css'
+import { Compass, MapBackdrop, RouteLine, Stamp } from './components/Decor.jsx'
 import TripsPage from './pages/TripsPage.jsx'
 import TripFormPage from './pages/TripFormPage.jsx'
 import ReportPage from './pages/ReportPage.jsx'
@@ -7,14 +8,24 @@ import ReportPage from './pages/ReportPage.jsx'
 function App() {
   return (
     <>
-      <nav className="nav">
-        <span className="brand">Trip Planner</span>
-        <NavLink to="/trips" end>Trips</NavLink>
-        <NavLink to="/trips/new">New Trip</NavLink>
-        <NavLink to="/report">Report</NavLink>
-      </nav>
+      <MapBackdrop />
+
+      <header className="masthead">
+        <Stamp art="balloon" value="45¢" label="AIR MAIL" tilt={-6} />
+        <div className="brand">
+          <span className="brand-name">Trip Planner</span>
+          <span className="brand-tagline">a scrapbook of journeys</span>
+        </div>
+        <nav className="nav">
+          <NavLink className="tag" to="/trips" end>Trips</NavLink>
+          <NavLink className="tag" to="/trips/new">New Trip</NavLink>
+          <NavLink className="tag" to="/report">Report</NavLink>
+        </nav>
+      </header>
+      <RouteLine />
 
       <main className="page">
+        <Compass className="page-compass" />
         <Routes>
           <Route path="/" element={<Navigate to="/trips" replace />} />
           <Route path="/trips" element={<TripsPage />} />
