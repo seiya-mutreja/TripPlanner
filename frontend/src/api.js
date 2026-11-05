@@ -1,7 +1,15 @@
 // fetch helpers for /api endpoints
 
+// A 401 outside the login routes means the session ended; App.jsx shows the login page
+function noticeExpiredSession(res, path) {
+  if (res.status === 401 && !path.startsWith('/api/auth/')) {
+    window.dispatchEvent(new Event('session-expired'))
+  }
+}
+
 export async function getJSON(path) {
   const res = await fetch(path)
+  noticeExpiredSession(res, path)
   if (!res.ok) {
     const data = await res.json().catch(() => null)
     throw new Error(errorMessage(data) || `GET ${path} failed: ${res.status}`)
@@ -17,6 +25,7 @@ export async function sendJSON(method, path, body) {
     headers: body ? { 'Content-Type': 'application/json' } : undefined,
     body: body ? JSON.stringify(body) : undefined,
   })
+  noticeExpiredSession(res, path)
   const data = await res.json().catch(() => null)
   if (!res.ok) {
     throw new Error(errorMessage(data) || `${method} ${path} failed: ${res.status}`)

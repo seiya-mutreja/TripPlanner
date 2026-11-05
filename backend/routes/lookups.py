@@ -1,9 +1,10 @@
 # Dropdown/checkbox data endpoints: /api/destinations, /api/categories, /api/travelers, /api/activities. See plan.md §6.
-from fastapi import APIRouter
+from fastapi import APIRouter, Depends
 
+from auth import current_user
 from db import fetch_all
 
-router = APIRouter(prefix="/api")
+router = APIRouter(prefix="/api", dependencies=[Depends(current_user)])
 
 
 @router.get("/destinations")
@@ -17,8 +18,17 @@ def list_categories():
 
 
 @router.get("/travelers")
-def list_travelers():
-    return fetch_all("SELECT traveler_id, name FROM Travelers ORDER BY name")
+def list_travelers(user=Depends(current_user)):
+    # Only people on this user's own trips, so the list can't be used to browse other users
+    return fetch_all(
+        """
+        SELECT DISTINCT tt.display_name AS name
+        FROM TripTravelers tt
+        WHERE tt.trip_id IN (SELECT trip_id FROM TripTravelers WHERE user_id = :user_id)
+        ORDER BY name
+        """,
+        {"user_id": user["user_id"]},
+    )
 
 
 @router.get("/activities")

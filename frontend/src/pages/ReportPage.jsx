@@ -19,7 +19,7 @@ const SORTS = [
 function filtersFromParams(params) {
   return {
     destination_id: params.get('destination_id') ?? '',
-    traveler_id: params.get('traveler_id') ?? '',
+    traveler: params.get('traveler') ?? '',
     category_ids: params.getAll('category_ids'),
     date_from: params.get('date_from') ?? '',
     date_to: params.get('date_to') ?? '',
@@ -31,7 +31,7 @@ function filtersFromParams(params) {
 
 function paramsFromFilters(f) {
   const params = new URLSearchParams()
-  for (const key of ['destination_id', 'traveler_id', 'date_from', 'date_to', 'budget_min', 'budget_max']) {
+  for (const key of ['destination_id', 'traveler', 'date_from', 'date_to', 'budget_min', 'budget_max']) {
     if (f[key] !== '') params.set(key, f[key])
   }
   f.category_ids.forEach((id) => params.append('category_ids', id))
@@ -83,10 +83,10 @@ function FilterForm({ initial, onRun, onClear }) {
         </label>
         <label>
           Traveler
-          <select value={f.traveler_id} onChange={(e) => set('traveler_id', e.target.value)}>
+          <select value={f.traveler} onChange={(e) => set('traveler', e.target.value)}>
             <option value="">Any traveler</option>
             {travelers.map((t) => (
-              <option key={t.traveler_id} value={t.traveler_id}>{t.name}</option>
+              <option key={t.name} value={t.name}>{t.name}</option>
             ))}
           </select>
         </label>
@@ -195,7 +195,7 @@ export default function ReportPage() {
                 <thead>
                   <tr>
                     <th>Title</th>
-                    <th>Traveler</th>
+                    <th>Travelers</th>
                     <th>City</th>
                     <th>Dates</th>
                     <th>Days</th>
@@ -209,7 +209,7 @@ export default function ReportPage() {
                   {data.trips.map((t) => (
                     <tr key={t.trip_id} className={t.over_budget ? 'over-budget' : ''}>
                       <td>{t.title}</td>
-                      <td>{t.traveler}</td>
+                      <td>{t.travelers}</td>
                       <td>{t.city}</td>
                       <td className="nowrap">{t.start_date} → {t.end_date}</td>
                       <td>{t.num_days}</td>

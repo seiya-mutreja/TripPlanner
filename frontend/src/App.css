@@ -682,3 +682,239 @@
     grid-template-columns: 1fr;
   }
 }
+
+/* ---------- Trip stamps (trips page) ---------- */
+
+.stamp-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, 228px);
+  justify-content: center;
+  gap: 28px 24px;
+}
+
+/* 228 x 336 are multiples of the 12px perforation grid, so holes line up with all four edges */
+.trip-stamp {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: 228px;
+  height: 336px;
+  padding: 10px;
+  box-sizing: border-box;
+  background: radial-gradient(circle, transparent 3.5px, #fffefa 4px) -6px -6px / 12px 12px;
+  color: var(--ink);
+  text-decoration: none;
+  filter: drop-shadow(1px 3px 4px rgba(63, 68, 54, 0.35));
+  transform: rotate(-1deg);
+  transition: transform 0.15s ease, filter 0.15s ease;
+}
+
+.trip-stamp:nth-child(even) {
+  transform: rotate(0.8deg);
+}
+
+.trip-stamp:hover,
+.trip-stamp:focus-visible {
+  transform: translateY(-5px) rotate(0deg);
+  filter: drop-shadow(3px 9px 8px rgba(63, 68, 54, 0.4));
+}
+
+.trip-stamp:focus-visible {
+  outline: 3px solid var(--mustard-500);
+  outline-offset: 2px;
+}
+
+.trip-stamp-art {
+  position: relative;
+  flex: none;
+  height: 112px;
+  overflow: hidden;
+}
+
+.trip-scene {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+/* the stamp's "denomination" is the trip's budget */
+.trip-value {
+  position: absolute;
+  top: 6px;
+  left: 6px;
+  padding: 1px 6px;
+  background: var(--paper);
+  font-family: var(--type);
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.trip-city {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  padding: 2px 8px;
+  background: rgba(255, 249, 236, 0.92);
+  font-family: var(--type);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-align: center;
+  text-transform: uppercase;
+  color: var(--ink);
+}
+
+.trip-stamp-body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  padding: 10px 6px 2px;
+  background: #fffefa;
+}
+
+.trip-title {
+  display: -webkit-box;
+  height: 56px;
+  overflow: hidden;
+  font-family: var(--hand);
+  font-size: 27px;
+  font-weight: 700;
+  line-height: 28px;
+  color: var(--sage-900);
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.trip-meta {
+  margin-top: 6px;
+  font-size: 13.5px;
+  line-height: 1.45;
+  color: var(--ink-soft);
+}
+
+.trip-cost {
+  margin-top: 6px;
+  font-family: var(--type);
+  font-size: 13px;
+  color: var(--ink);
+}
+
+.trip-cost.over {
+  font-weight: 700;
+  color: var(--terracotta-ink);
+}
+
+.trip-open {
+  margin-top: auto;
+  font-family: var(--type);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-align: right;
+  color: var(--sage-700);
+}
+
+.trip-stamp:hover .trip-open {
+  text-decoration: underline dotted;
+  text-underline-offset: 3px;
+}
+
+/* over-budget cancellation mark stamped across the artwork */
+.trip-stamp .badge {
+  position: absolute;
+  top: 18px;
+  right: 16px;
+  margin: 0;
+  background: rgba(255, 249, 236, 0.85);
+  transform: rotate(8deg);
+}
+
+.danger-button {
+  margin-left: auto;
+  padding: 8px 16px;
+  border: 1.5px solid var(--terracotta);
+  border-radius: 4px;
+  background: transparent;
+  color: var(--terracotta-ink);
+  font-family: var(--type);
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.danger-button:hover:not(:disabled) {
+  background: rgba(233, 174, 150, 0.25);
+}
+
+.danger-button:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+/* ---------- Login + travelers ---------- */
+
+.user-box {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-family: var(--type);
+  font-size: 14px;
+  color: var(--ink);
+}
+
+.auth-form {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  max-width: 460px;
+  margin: 0 auto;
+}
+
+.auth-form .page-header {
+  margin-bottom: 6px;
+}
+
+.auth-form .form-actions {
+  margin-top: 6px;
+}
+
+.travelers {
+  margin-bottom: 36px;
+}
+
+.travelers .section-note {
+  margin: 8px 0 14px;
+}
+
+.traveler-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr auto;
+  align-items: end;
+  gap: 14px;
+  margin-bottom: 12px;
+}
+
+.traveler-row .link-button {
+  padding-bottom: 10px;
+}
+
+.travelers .secondary-button {
+  margin-top: 4px;
+}
+
+/* one line on a trip stamp, however many people are on the trip */
+.trip-travelers {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@media (max-width: 560px) {
+  .traveler-row {
+    grid-template-columns: 1fr;
+  }
+}

@@ -1,10 +1,21 @@
-# Pydantic request models (TripIn, ItineraryItem). See plan.md §4.
+# Pydantic request models (TripIn, ItineraryItem, TravelerIn, SignupIn, LoginIn). See plan.md §4.
 # FastAPI runs these checks before any SQL, and returns a 422 with the message if one fails.
 # The database constraints stay in place as a second line of defence.
+import re
 from datetime import date, time
 from decimal import Decimal
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+
+EMAIL_PATTERN = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+
+
+def clean_email(value):
+    """Lowercase a valid email address, so one person can't become two accounts."""
+    value = value.strip().lower()
+    if len(value) > 150 or not EMAIL_PATTERN.match(value):
+        raise ValueError("Please enter a valid email address")
+    return value
 
 
 class ItineraryItem(BaseModel):
@@ -34,21 +45,68 @@ class ItineraryItem(BaseModel):
         }
 
 
+class TravelerIn(BaseModel):
+    """A companion on a trip. The email is optional; without one, they're just a name."""
+
+    model_config = ConfigDict(str_strip_whitespace=True)
+
+    name: str = Field(min_length=1, max_length=100)
+    email: str | None = None
+
+    @field_validator("email")
+    @classmethod
+    def check_email(cls, value):
+        return clean_email(value) if value else None
+
+
+class SignupIn(BaseModel):
+    name: str = Field(max_length=100)
+    email: str
+    password: str = Field(min_length=10, max_length=128)  # kept exactly as typed, spaces included
+
+    @field_validator("name")
+    @classmethod
+    def check_name(cls, value):
+        value = value.strip()
+        if not value:
+            raise ValueError("Please enter your name")
+        return value
+
+    @field_validator("email")
+    @classmethod
+    def check_email(cls, value):
+        return clean_email(value)
+
+
+class LoginIn(BaseModel):
+    email: str = Field(max_length=254)
+    password: str = Field(max_length=128)
+
+    @field_validator("email")
+    @classmethod
+    def lowercase_email(cls, value):
+        return value.strip().lower()  # no format check: a bad email is just a failed login
+
+
 class TripIn(BaseModel):
     model_config = ConfigDict(str_strip_whitespace=True)
 
     title: str = Field(min_length=1, max_length=150)
-    traveler_id: int
     destination_id: int
     start_date: date
     end_date: date
     budget: Decimal = Field(ge=0, max_digits=10, decimal_places=2)
     itinerary: list[ItineraryItem] = []
+    travelers: list[TravelerIn] = Field(default=[], max_length=50)  # companions, not the owner
 
     @model_validator(mode="after")
     def check_trip(self):
         if self.end_date < self.start_date:
             raise ValueError("End date must be on or after start date")
+
+        emails = [t.email for t in self.travelers if t.email]
+        if len(emails) != len(set(emails)):
+            raise ValueError("The same email is listed for two travelers")
 
         num_days = (self.end_date - self.start_date).days + 1
         for item in self.itinerary:
@@ -70,7 +128,6 @@ class TripIn(BaseModel):
         """Bind parameters for INSERT/UPDATE on Trips (dates as ISO strings)."""
         return {
             "title": self.title,
-            "traveler_id": self.traveler_id,
             "destination_id": self.destination_id,
             "start_date": self.start_date.isoformat(),
             "end_date": self.end_date.isoformat(),

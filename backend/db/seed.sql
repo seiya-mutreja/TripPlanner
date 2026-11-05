@@ -16,13 +16,14 @@ INSERT INTO Categories (name) VALUES
   ('Museum'), ('Food'), ('Outdoors'), ('Nightlife'), ('Shopping'), ('Tours');
 
 -- 1 Alex, 2 Priya, 3 Jordan, 4 Maria, 5 Sam, 6 Taylor
-INSERT INTO Travelers (name, email) VALUES
-  ('Alex Chen',    'alex.chen@example.com'),
-  ('Priya Patel',  'priya.patel@example.com'),
-  ('Jordan Smith', 'jordan.smith@example.com'),
-  ('Maria Garcia', 'maria.garcia@example.com'),
-  ('Sam Okafor',   'sam.okafor@example.com'),
-  ('Taylor Kim',   'taylor.kim@example.com');
+-- Demo accounts: all share the Argon2 hash of the demo password in the README.
+INSERT INTO Users (name, email, password_hash) VALUES
+  ('Alex Chen',    'alex.chen@example.com', '$argon2id$v=19$m=65536,t=3,p=4$vKbEKtVoK77lt5PAzg+C4A$UxDozMD80wNNjYXYIkobge6IhrN9sTfA+az0BLAaoTM'),
+  ('Priya Patel',  'priya.patel@example.com', '$argon2id$v=19$m=65536,t=3,p=4$vKbEKtVoK77lt5PAzg+C4A$UxDozMD80wNNjYXYIkobge6IhrN9sTfA+az0BLAaoTM'),
+  ('Jordan Smith', 'jordan.smith@example.com', '$argon2id$v=19$m=65536,t=3,p=4$vKbEKtVoK77lt5PAzg+C4A$UxDozMD80wNNjYXYIkobge6IhrN9sTfA+az0BLAaoTM'),
+  ('Maria Garcia', 'maria.garcia@example.com', '$argon2id$v=19$m=65536,t=3,p=4$vKbEKtVoK77lt5PAzg+C4A$UxDozMD80wNNjYXYIkobge6IhrN9sTfA+az0BLAaoTM'),
+  ('Sam Okafor',   'sam.okafor@example.com', '$argon2id$v=19$m=65536,t=3,p=4$vKbEKtVoK77lt5PAzg+C4A$UxDozMD80wNNjYXYIkobge6IhrN9sTfA+az0BLAaoTM'),
+  ('Taylor Kim',   'taylor.kim@example.com', '$argon2id$v=19$m=65536,t=3,p=4$vKbEKtVoK77lt5PAzg+C4A$UxDozMD80wNNjYXYIkobge6IhrN9sTfA+az0BLAaoTM');
 
 -- (name, destination_id, category_id, est_cost, duration_min)
 INSERT INTO Activities (name, destination_id, category_id, est_cost, duration_min) VALUES
@@ -72,9 +73,9 @@ INSERT INTO Activities (name, destination_id, category_id, est_cost, duration_mi
   ('Eaton Centre Shopping',             5, 5, 120.00, 120),  -- 39
   ('CN Tower EdgeWalk',                 5, 6, 195.00,  90);  -- 40
 
--- (title, traveler_id, destination_id, start_date, end_date, budget)
+-- (title, owner_id, destination_id, start_date, end_date, budget)
 -- Trips 2, 5, 9, 12 and 15 are over budget on purpose.
-INSERT INTO Trips (title, traveler_id, destination_id, start_date, end_date, budget) VALUES
+INSERT INTO Trips (title, owner_id, destination_id, start_date, end_date, budget) VALUES
   ('Chicago Food Weekend',     1, 1, '2026-01-16', '2026-01-18',  200.00),  -- 1
   ('Chicago Museum Tour',      2, 1, '2026-03-05', '2026-03-08',  150.00),  -- 2  over
   ('Summer in Chicago',        3, 1, '2026-07-10', '2026-07-14',  500.00),  -- 3
@@ -208,3 +209,18 @@ INSERT INTO TripActivities (trip_id, activity_id, day_number, start_time, end_ti
   (18, 26, 4, '10:00', '12:00', NULL),
   (18, 30, 5, '20:00', '22:30', NULL),
   (18, 25, 6, '10:00', '12:30', NULL);
+
+-- Every trip's owner is one of its travelers.
+INSERT INTO TripTravelers (trip_id, display_name, email, user_id)
+SELECT t.trip_id, u.name, u.email, u.user_id
+FROM Trips t JOIN Users u ON u.user_id = t.owner_id
+ORDER BY t.trip_id;
+
+-- Companions: with an account (user_id set), email but no account yet, and name only.
+INSERT INTO TripTravelers (trip_id, display_name, email, user_id) VALUES
+  ( 1, 'Priya Patel', 'priya.patel@example.com', 2),
+  ( 1, 'Mei Chen',    NULL,                      NULL),
+  ( 7, 'Chidi Okafor', NULL,                     NULL),
+  ( 8, 'Anika Patel', 'anika.patel@example.com', NULL),
+  (11, 'Alex Chen',   'alex.chen@example.com',   1),
+  (16, 'Sam Okafor',  'sam.okafor@example.com',  5);

@@ -26,6 +26,40 @@ npm run dev
 
 Then open http://localhost:5173.
 
+## Logging in
+
+Sign up with any email, or use a demo account from `db/seed.sql`. All six share one password:
+
+- **Password:** `ZggsgjFKq4Vd`
+- **Emails:** `alex.chen@example.com`, `priya.patel@example.com`, `jordan.smith@example.com`, `maria.garcia@example.com`, `sam.okafor@example.com`, `taylor.kim@example.com`
+
+These demo accounts hold only sample data. Don't reuse this password anywhere else.
+
+**How login is protected:**
+
+- Passwords are stored only as Argon2 hashes.
+- The session token lives in an `HttpOnly`, `SameSite=Lax` cookie, and the database stores only its SHA-256 hash.
+- Sessions expire after 7 days and end on logout.
+- Set `COOKIE_SECURE=true` when serving over HTTPS.
+- All SQL uses bound parameters, and every trip query is limited to the logged-in user.
+- A wrong password and an unknown email give the same error. Five failed logins lock that email out for 15 minutes.
+
+**Who can do what on a trip:**
+
+| | Creator | Traveler with an account | Everyone else |
+| --- | --- | --- | --- |
+| View and edit the trip and itinerary | Yes | Yes | No (404) |
+| Change the travelers, delete the trip | Yes | No | No (404) |
+
+## Known limitations
+
+- **Email addresses aren't verified.** If you add a companion's email, whoever signs up with that address gets view and edit access to the trip. Someone who knows or guesses the address could sign up first. Fixing this needs a confirmation email, which requires a mail service.
+- **Sign-up reveals if an email is already registered**, because it says the account exists. Adding a companion doesn't reveal this.
+- **The failed-login counter is kept in memory**, so it resets when the server restarts, and it isn't shared between server processes.
+- **Sign-up has no rate limit.**
+- **There's no password reset or password change**, because both need a mail service or more account pages.
+- **The report's Traveler filter matches by name**, so one person listed under two names appears twice.
+
 ## AI Usage
 
 | Date | Tool | Task it helped with | How I verified / modified it |
@@ -46,3 +80,5 @@ Then open http://localhost:5173.
 | 11/3 | Claude Code | Built `TripFormPage` (new/edit form, itinerary rows, activities filtered by city, end time filled from duration, live cost vs budget, destination-change notice, backend errors shown) | In the browser: created a trip (overlap error shown, then fixed and saved), edited it (changed city, removed a row, added a note), confirmed rows in `sqlite3`, then deleted the test trip |
 | 11/3 | Claude Code | Redesigned the frontend with a scrapbook theme (boho palette, postage stamps, postmark, compass, map backdrop) in `Decor.jsx`, `index.css`, `App.css` | Checked the trips list (desktop and phone width) and trip form (desktop) in the browser; ESLint clean; no data changed |
 | 11/3 | Claude Code | Wrote the report endpoint (`routes/report.py`: filters, whitelisted sort, stats, category breakdown) and `ReportPage` (filters kept in the URL, stats, tables, empty state); trip form returns to the report with its filters | Compared trips, stats and category totals with independent hand-written SQL for 5 filter combinations (all matched); before/after: edited a matching trip from the report and saw cost, % over budget and category rows change as expected, then restored the trip; injection attempts in `sort` and `destination_id` were rejected |
+| 11/4 | Claude Code | Replaced the trips table with clickable stamp cards (`TripsPage`, `TripScene` artwork); moved Delete into edit mode | In the browser: 4 per row at desktop width, 1 on a phone; clicked through to the right trip; cancelled and confirmed deletes from the trips page and report; tested a very long title |
+| 11/4 | Claude Code | Added login (`auth.py`, `routes/auth.py`, `AuthPage`: Argon2 hashes, hashed session tokens, `HttpOnly` cookie) and several travelers per trip (`Users`, `Sessions`, `TripTravelers` tables, travelers section in the form); limited every trip query to the logged-in user | Scripted API checks on a scratch database: logged-out requests get 401, other users' trips get 404, companion and owner permissions, email linking at sign-up, lockout, rollback, logout, expired sessions; then tested the pages in the browser |

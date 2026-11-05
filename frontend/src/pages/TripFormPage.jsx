@@ -7,7 +7,6 @@ const money = (n) => `$${Number(n).toFixed(2)}`
 
 const EMPTY_TRIP = {
   title: '',
-  traveler_id: '',
   destination_id: '',
   start_date: '',
   end_date: '',
@@ -49,17 +48,19 @@ export default function TripFormPage() {
 
   const [trip, setTrip] = useState(EMPTY_TRIP)
   const [rows, setRows] = useState([])
-  const [travelers, setTravelers] = useState([])
+  const [isOwner, setIsOwner] = useState(true) // a new trip belongs to whoever creates it
+  const [ownerName, setOwnerName] = useState('')
+  const [companions, setCompanions] = useState([])
   const [destinations, setDestinations] = useState([])
   const [activities, setActivities] = useState([])
   const [loading, setLoading] = useState(isEdit)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState(null)
   const [notice, setNotice] = useState(null)
+  const [loadError, setLoadError] = useState(null)
 
-  // Dropdown options come from the database (GET /api/travelers, /api/destinations)
+  // Dropdown options come from the database (GET /api/destinations)
   useEffect(() => {
-    getJSON('/api/travelers').then(setTravelers).catch((err) => setError(err.message))
     getJSON('/api/destinations').then(setDestinations).catch((err) => setError(err.message))
   }, [])
 
@@ -70,12 +71,18 @@ export default function TripFormPage() {
       .then((t) => {
         setTrip({
           title: t.title,
-          traveler_id: String(t.traveler_id),
           destination_id: String(t.destination_id),
           start_date: t.start_date,
           end_date: t.end_date,
           budget: String(t.budget),
         })
+        setIsOwner(t.is_owner)
+        setOwnerName(t.travelers.find((x) => x.is_owner)?.name ?? '')
+        setCompanions(
+          t.travelers
+            .filter((x) => !x.is_owner)
+            .map((x) => ({ key: nextKey++, name: x.name, email: x.email ?? '' })),
+        )
         setRows(
           t.itinerary.map((item) =>
             newRow({
@@ -88,7 +95,7 @@ export default function TripFormPage() {
           ),
         )
       })
-      .catch((err) => setError(err.message))
+      .catch((err) => setLoadError(err.message))
       .finally(() => setLoading(false))
   }, [id, isEdit])
 
@@ -113,6 +120,10 @@ export default function TripFormPage() {
     setNotice(hadActivities ? 'Destination changed, so each itinerary row needs a new activity.' : null)
   }
 
+  function updateCompanion(key, changes) {
+    setCompanions((prev) => prev.map((c) => (c.key === key ? { ...c, ...changes } : c)))
+  }
+
   function updateRow(key, changes) {
     setRows((prev) =>
       prev.map((r) => {
@@ -135,8 +146,8 @@ export default function TripFormPage() {
     setSaving(true)
     const body = {
       ...trip,
-      traveler_id: Number(trip.traveler_id),
       destination_id: Number(trip.destination_id),
+      travelers: isOwner ? companions.map((c) => ({ name: c.name, email: c.email.trim() || null })) : [],
       itinerary: rows.map(({ activity_id, day_number, start_time, end_time, notes }) => ({
         activity_id: Number(activity_id),
         day_number: Number(day_number),
@@ -155,7 +166,22 @@ export default function TripFormPage() {
     }
   }
 
+  // DELETE /api/trips/:id — the database cascade removes its itinerary rows
+  async function handleDelete() {
+    if (!window.confirm(`Delete "${trip.title}"? This also removes its itinerary.`)) return
+    setError(null)
+    setSaving(true)
+    try {
+      await sendJSON('DELETE', `/api/trips/${id}`)
+      navigate(returnTo)
+    } catch (err) {
+      setError(`Could not delete this trip: ${err.message}`)
+      setSaving(false)
+    }
+  }
+
   if (loading) return <p>Loading trip…</p>
+  if (loadError) return <p className="error">{loadError}</p>
 
   const numDays = tripLength(trip.start_date, trip.end_date)
   const estTotal = rows.reduce((sum, r) => {
@@ -177,17 +203,7 @@ export default function TripFormPage() {
           <input required maxLength={150} value={trip.title} onChange={(e) => setField('title', e.target.value)} />
         </label>
 
-        <label>
-          Traveler
-          <select required value={trip.traveler_id} onChange={(e) => setField('traveler_id', e.target.value)}>
-            <option value="">Choose a traveler…</option>
-            {travelers.map((t) => (
-              <option key={t.traveler_id} value={t.traveler_id}>{t.name}</option>
-            ))}
-          </select>
-        </label>
-
-        <label>
+        <label className="span-2">
           Destination
           <select required value={trip.destination_id} onChange={(e) => changeDestination(e.target.value)}>
             <option value="">Choose a destination…</option>
@@ -227,6 +243,60 @@ export default function TripFormPage() {
 
         <p className="trip-length">{numDays ? `${numDays}-day trip` : ''}</p>
       </div>
+
+      <section className="travelers">
+        <h2>Travelers</h2>
+        {isOwner ? (
+          <>
+            <p className="section-note">
+              You're on this trip automatically. Add anyone else by name. If you add their email, they can
+              view and edit this trip once they have an account with that email.
+            </p>
+            {companions.map((c) => (
+              <div className="traveler-row" key={c.key}>
+                <label>
+                  Name
+                  <input
+                    required
+                    maxLength={100}
+                    value={c.name}
+                    onChange={(e) => updateCompanion(c.key, { name: e.target.value })}
+                  />
+                </label>
+                <label>
+                  Email (optional)
+                  <input
+                    type="email"
+                    maxLength={150}
+                    autoComplete="off"
+                    value={c.email}
+                    onChange={(e) => updateCompanion(c.key, { email: e.target.value })}
+                  />
+                </label>
+                <button
+                  type="button"
+                  className="link-button danger"
+                  onClick={() => setCompanions((prev) => prev.filter((x) => x.key !== c.key))}
+                >
+                  Remove
+                </button>
+              </div>
+            ))}
+            <button
+              type="button"
+              className="secondary-button"
+              onClick={() => setCompanions((prev) => [...prev, { key: nextKey++, name: '', email: '' }])}
+            >
+              + Add traveler
+            </button>
+          </>
+        ) : (
+          <p className="section-note">
+            {[ownerName, ...companions.map((c) => c.name)].join(', ')}. Only {ownerName} can change who's on
+            this trip or delete it.
+          </p>
+        )}
+      </section>
 
       <div className="page-header">
         <h2>Itinerary</h2>
@@ -321,6 +391,11 @@ export default function TripFormPage() {
         <button type="button" className="link-button" onClick={() => navigate(returnTo)}>
           Cancel
         </button>
+        {isEdit && isOwner && (
+          <button type="button" className="danger-button" disabled={saving} onClick={handleDelete}>
+            Delete trip
+          </button>
+        )}
       </div>
     </form>
   )

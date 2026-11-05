@@ -1,15 +1,57 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { getJSON, sendJSON } from '../api.js'
-import { Postmark } from '../components/Decor.jsx'
+import { getJSON } from '../api.js'
+import { Postmark, TripScene } from '../components/Decor.jsx'
 
 const money = (n) => `$${Number(n).toFixed(2)}`
+
+// '2026-01-16' -> 'Jan 16'. Built from the parts because new Date('2026-01-16')
+// means midnight UTC, which is the day before in US time zones.
+function shortDate(iso) {
+  const [y, m, d] = iso.split('-').map(Number)
+  return new Date(y, m - 1, d).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
+}
+
+function dateRange(start, end) {
+  if (start === end) return `${shortDate(start)}, ${start.slice(0, 4)}`
+  const startYear = start.slice(0, 4)
+  const endYear = end.slice(0, 4)
+  if (startYear === endYear) return `${shortDate(start)} – ${shortDate(end)}, ${endYear}`
+  return `${shortDate(start)}, ${startYear} – ${shortDate(end)}, ${endYear}`
+}
+
+const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
+
+function TripStamp({ trip: t }) {
+  return (
+    <Link className="trip-stamp" to={`/trips/${t.trip_id}/edit`}>
+      <div className="trip-stamp-art">
+        <TripScene destinationId={t.destination_id} />
+        <span className="trip-value">${Number(t.budget).toFixed(0)}</span>
+        <span className="trip-city">{t.city}</span>
+      </div>
+      <div className="trip-stamp-body">
+        <span className="trip-title">{t.title}</span>
+        <span className="trip-meta">
+          <span className="trip-travelers" title={t.travelers}>{t.travelers}</span>
+          {dateRange(t.start_date, t.end_date)}
+          <br />
+          {plural(t.num_days, 'day')} · {plural(t.num_activities, 'activity', 'activities')}
+        </span>
+        <span className={t.over_budget ? 'trip-cost over' : 'trip-cost'}>
+          Est. {money(t.est_total)}
+        </span>
+        <span className="trip-open">Open trip →</span>
+      </div>
+      {t.over_budget ? <span className="badge">over budget</span> : null}
+    </Link>
+  )
+}
 
 export default function TripsPage() {
   const [trips, setTrips] = useState([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(null)
-  const [deleteError, setDeleteError] = useState(null)
 
   // Load every trip from the TripSummary view (GET /api/trips)
   useEffect(() => {
@@ -18,18 +60,6 @@ export default function TripsPage() {
       .catch((err) => setError(err.message))
       .finally(() => setLoading(false))
   }, [])
-
-  // DELETE /api/trips/:id — the database cascade removes its itinerary rows
-  async function handleDelete(trip) {
-    if (!window.confirm(`Delete "${trip.title}"? This also removes its itinerary.`)) return
-    setDeleteError(null)
-    try {
-      await sendJSON('DELETE', `/api/trips/${trip.trip_id}`)
-      setTrips((prev) => prev.filter((t) => t.trip_id !== trip.trip_id))
-    } catch (err) {
-      setDeleteError(`Could not delete "${trip.title}": ${err.message}`)
-    }
-  }
 
   if (loading) return <p>Loading trips…</p>
   if (error) return <p className="error">Could not load trips: {error}</p>
@@ -44,50 +74,13 @@ export default function TripsPage() {
         <Link className="button" to="/trips/new">+ New Trip</Link>
       </div>
 
-      {deleteError && <p className="error">{deleteError}</p>}
-
       {trips.length === 0 ? (
         <p>No trips yet.</p>
       ) : (
-        <div className="table-wrap">
-          <table className="data-table">
-            <thead>
-              <tr>
-                <th>Title</th>
-                <th>Traveler</th>
-                <th>City</th>
-                <th>Dates</th>
-                <th>Days</th>
-                <th>Activities</th>
-                <th>Est. cost</th>
-                <th>Budget</th>
-                <th></th>
-              </tr>
-            </thead>
-            <tbody>
-              {trips.map((t) => (
-                <tr key={t.trip_id} className={t.over_budget ? 'over-budget' : ''}>
-                  <td>{t.title}</td>
-                  <td>{t.traveler}</td>
-                  <td>{t.city}</td>
-                  <td className="nowrap">{t.start_date} → {t.end_date}</td>
-                  <td>{t.num_days}</td>
-                  <td>{t.num_activities}</td>
-                  <td>
-                    {money(t.est_total)}
-                    {t.over_budget ? <span className="badge">over budget</span> : null}
-                  </td>
-                  <td>{money(t.budget)}</td>
-                  <td className="nowrap">
-                    <Link to={`/trips/${t.trip_id}/edit`}>Edit</Link>
-                    <button className="link-button danger" onClick={() => handleDelete(t)}>
-                      Delete
-                    </button>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+        <div className="stamp-grid">
+          {trips.map((t) => (
+            <TripStamp key={t.trip_id} trip={t} />
+          ))}
         </div>
       )}
     </>

@@ -20,16 +20,23 @@ CREATE TABLE Activities (                      -- catalog of things to do
   duration_min    INTEGER NOT NULL CHECK (duration_min > 0)
 );
 
-CREATE TABLE Travelers (
-  traveler_id  INTEGER PRIMARY KEY,
-  name         VARCHAR(100) NOT NULL,
-  email        VARCHAR(150) NOT NULL UNIQUE
+CREATE TABLE Users (                           -- people who can log in
+  user_id        INTEGER PRIMARY KEY,
+  name           VARCHAR(100) NOT NULL,
+  email          VARCHAR(150) NOT NULL UNIQUE,  -- always stored in lowercase
+  password_hash  VARCHAR(255) NOT NULL          -- Argon2 hash, never the password itself
+);
+
+CREATE TABLE Sessions (                        -- one row per logged-in browser
+  token_hash  CHAR(64) PRIMARY KEY,            -- SHA-256 of the cookie's token
+  user_id     INTEGER NOT NULL REFERENCES Users(user_id) ON DELETE CASCADE,
+  expires_at  BIGINT NOT NULL                  -- Unix time
 );
 
 CREATE TABLE Trips (                           -- MAIN TABLE (Requirement 1)
   trip_id         INTEGER PRIMARY KEY,
   title           VARCHAR(150) NOT NULL,
-  traveler_id     INTEGER NOT NULL REFERENCES Travelers(traveler_id),
+  owner_id        INTEGER NOT NULL REFERENCES Users(user_id),  -- whoever created the trip
   destination_id  INTEGER NOT NULL REFERENCES Destinations(destination_id),
   start_date      DATE NOT NULL,
   end_date        DATE NOT NULL,
@@ -49,10 +56,23 @@ CREATE TABLE TripActivities (                  -- SUPPORTING TABLE (Requirement 
   UNIQUE (trip_id, day_number, start_time)
 );
 
+CREATE TABLE TripTravelers (                   -- everyone on a trip, with or without an account
+  trip_traveler_id  INTEGER PRIMARY KEY,
+  trip_id           INTEGER NOT NULL REFERENCES Trips(trip_id) ON DELETE CASCADE,
+  display_name      VARCHAR(100) NOT NULL,      -- the name the trip's owner typed
+  email             VARCHAR(150),               -- optional; used to link a later sign-up
+  user_id           INTEGER REFERENCES Users(user_id),  -- NULL until this person has an account
+  UNIQUE (trip_id, email),
+  UNIQUE (trip_id, user_id)
+);
+
 -- One row per trip with its computed totals. The report filters this view (§5).
 CREATE VIEW TripSummary AS
 SELECT t.trip_id, t.title,
-       t.traveler_id, tr.name AS traveler,
+       t.owner_id,
+       (SELECT GROUP_CONCAT(display_name, ', ')
+        FROM (SELECT display_name FROM TripTravelers
+              WHERE trip_id = t.trip_id ORDER BY trip_traveler_id)) AS travelers,
        t.destination_id, d.city,
        t.start_date, t.end_date,
        CAST(julianday(t.end_date) - julianday(t.start_date) AS INTEGER) + 1 AS num_days,
@@ -62,9 +82,8 @@ SELECT t.trip_id, t.title,
        t.budget,
        CASE WHEN COALESCE(SUM(a.est_cost), 0) > t.budget THEN 1 ELSE 0 END AS over_budget
 FROM Trips t
-JOIN Travelers tr    ON tr.traveler_id   = t.traveler_id
 JOIN Destinations d  ON d.destination_id = t.destination_id
 LEFT JOIN TripActivities ta ON ta.trip_id    = t.trip_id
 LEFT JOIN Activities a      ON a.activity_id = ta.activity_id
-GROUP BY t.trip_id, t.title, t.traveler_id, tr.name, t.destination_id, d.city,
+GROUP BY t.trip_id, t.title, t.owner_id, t.destination_id, d.city,
          t.start_date, t.end_date, t.budget;

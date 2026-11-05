@@ -3,12 +3,13 @@
 # every user value is a bound parameter, never part of the SQL text.
 from datetime import date
 
-from fastapi import APIRouter, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import bindparam, text
 
+from auth import current_user
 from db import engine
 
-router = APIRouter(prefix="/api")
+router = APIRouter(prefix="/api", dependencies=[Depends(current_user)])
 
 # Allowed sort orders. The `sort` parameter only picks a key; it never reaches the SQL text.
 ORDER_BY = {
@@ -20,14 +21,19 @@ ORDER_BY = {
 }
 
 
-def build_filter(destination_id, traveler_id, category_ids, date_from, date_to, budget_min, budget_max):
-    where, params = ["1=1"], {}
+def build_filter(user_id, destination_id, traveler, category_ids, date_from, date_to, budget_min, budget_max):
+    # Always limited to trips this user is on, whatever the filters say
+    where = ["s.trip_id IN (SELECT trip_id FROM TripTravelers WHERE user_id = :me)"]
+    params = {"me": user_id}
     if destination_id is not None:
         where.append("s.destination_id = :dest")
         params["dest"] = destination_id
-    if traveler_id is not None:
-        where.append("s.traveler_id = :trav")
-        params["trav"] = traveler_id
+    if traveler:
+        where.append(
+            """EXISTS (SELECT 1 FROM TripTravelers tt
+                       WHERE tt.trip_id = s.trip_id AND tt.display_name = :trav)"""
+        )
+        params["trav"] = traveler
     # Date range keeps trips that overlap it (a Nov 28 - Dec 3 trip counts for November)
     if date_from:
         where.append("s.end_date >= :dfrom")
@@ -62,13 +68,14 @@ def run(conn, sql, params):
 @router.get("/report")
 def report(
     destination_id: int | None = None,
-    traveler_id: int | None = None,
+    traveler: str | None = Query(default=None, max_length=100),
     category_ids: list[int] = Query(default=[]),
     date_from: date | None = None,
     date_to: date | None = None,
     budget_min: float | None = Query(default=None, ge=0),
     budget_max: float | None = Query(default=None, ge=0),
     sort: str = "start_date",
+    user=Depends(current_user),
 ):
     if date_from and date_to and date_from > date_to:
         raise HTTPException(400, "'From' date must be on or before 'To' date")
@@ -78,7 +85,7 @@ def report(
         raise HTTPException(400, f"Unknown sort: {sort}")
 
     where, params = build_filter(
-        destination_id, traveler_id, category_ids, date_from, date_to, budget_min, budget_max
+        user["user_id"], destination_id, traveler, category_ids, date_from, date_to, budget_min, budget_max
     )
 
     with engine.connect() as conn:

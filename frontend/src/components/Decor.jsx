@@ -209,3 +209,56 @@ export function RouteLine() {
     </div>
   )
 }
+
+// Wide scenes for the trip stamps, drawn in a 120 x 64 box
+const TRIP_SCENES = [
+  <>
+    <rect width="120" height="64" fill={C.peach} />
+    <circle cx="88" cy="18" r="10" fill={C.mustard500} />
+    <polygon points="0,52 30,16 48,38 66,20 104,52 120,44 120,64 0,64" fill={C.sage700} />
+    <polygon points="30,16 23,25 29,23 33,27 38,22" fill={C.paper} />
+    <polygon points="66,20 60,27 65,25 69,29 73,26" fill={C.paper} />
+    <path d="M0 56q30-10 60-3t60-4v15H0Z" fill={C.sage500} />
+  </>,
+  <>
+    <rect width="120" height="64" fill={C.sage100} />
+    <ellipse cx="24" cy="20" rx="14" ry="4" fill={C.paper} />
+    <ellipse cx="98" cy="42" rx="13" ry="3.5" fill={C.paper} />
+    <path d="M60 7C49 7 44 14 44 21c0 8 10 13 13 19h6c3-6 13-11 13-19 0-7-5-14-16-14Z" fill={C.blush} />
+    <path d="M60 7c-4 6-5 26-3 33h6c2-7 1-27-3-33Z" fill={C.mustard300} />
+    <path d="M57 40l.5 6M63 40l-.5 6" stroke={C.ink} strokeWidth="0.8" />
+    <rect x="56.5" y="46" width="7" height="6" rx="1" fill={C.terracotta} />
+  </>,
+  <>
+    <rect width="120" height="64" fill={C.sage300} />
+    <ellipse cx="26" cy="16" rx="15" ry="4" fill={C.paper} />
+    <ellipse cx="96" cy="50" rx="16" ry="4" fill={C.paper} />
+    <path d="M8 54c22-2 34-14 54-20" stroke={C.paper} strokeWidth="1.5" strokeDasharray="3 3.5" fill="none" />
+    <path d="M62 30l40-17-13 32-8-11Z" fill={C.paper} stroke={C.terracotta} strokeWidth="1.4" strokeLinejoin="round" />
+    <path d="M81 34l21-21" stroke={C.terracotta} strokeWidth="1.4" />
+  </>,
+  <>
+    <rect width="120" height="64" fill={C.sand} />
+    <circle cx="28" cy="20" r="10" fill={C.blush} />
+    <path d="M6 64V40h14v-8h12v12h10V22h14v14h10V28h6l6-12 6 12h6v18h12v-8h12v26Z" fill={C.terracotta} />
+    <path d="M42 28h4v4h-4zm8 0h4v4h-4zm-8 9h4v4h-4zm8 0h4v4h-4zm-8 9h4v4h-4zm8 0h4v4h-4zm26-10h4v4h-4zm8 0h4v4h-4zm-8 9h4v4h-4zm8 0h4v4h-4z" fill={C.sand} />
+  </>,
+  <>
+    <rect width="120" height="64" fill={C.mustard300} />
+    <circle cx="92" cy="18" r="10" fill={C.paper} />
+    <path d="M58 8v32H34Z" fill={C.paper} />
+    <path d="M62 14v26h18Z" fill={C.peach} />
+    <path d="M32 43h52l-7 9H40Z" fill={C.terracotta} />
+    <path d="M0 50q10-5 20 0t20 0 20 0 20 0 20 0 20 0v14H0Z" fill={C.sage500} />
+    <path d="M0 57q10-5 20 0t20 0 20 0 20 0 20 0 20 0v7H0Z" fill={C.sage700} />
+  </>,
+]
+
+// The scene is picked from the destination's id, so a city added later still gets artwork
+export function TripScene({ destinationId }) {
+  return (
+    <svg className="trip-scene" viewBox="0 0 120 64" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+      {TRIP_SCENES[destinationId % TRIP_SCENES.length]}
+    </svg>
+  )
+}
