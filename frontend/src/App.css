@@ -42,7 +42,8 @@
 /* Nav links are luggage tags */
 .nav {
   display: flex;
-  gap: 14px;
+  flex-wrap: wrap;
+  gap: 10px 14px;
 }
 
 .tag {
@@ -55,6 +56,7 @@
   font-size: 14px;
   letter-spacing: 0.04em;
   text-decoration: none;
+  white-space: nowrap;
   clip-path: polygon(12px 0, 100% 0, 100% 100%, 12px 100%, 0 50%);
   transform: rotate(-2deg);
   transition: transform 0.15s ease, background 0.15s ease;
@@ -538,6 +540,8 @@
 
 .report-filters input,
 .report-filters select {
+  width: 100%;
+  box-sizing: border-box;
   min-width: 0;
   padding: 8px 10px;
   border: 1px solid var(--sage-300);
@@ -586,6 +590,7 @@
 }
 
 .report-filters .chip input {
+  width: auto;
   margin: 0;
   padding: 0;
   accent-color: var(--sage-700);
@@ -897,28 +902,48 @@
 
 .traveler-row {
   display: grid;
-  grid-template-columns: minmax(180px, 1fr) minmax(0, 1.4fr) auto;
+  grid-template-columns: minmax(0, 420px) auto;
   align-items: end;
   gap: 14px;
   margin-bottom: 12px;
 }
 
 .traveler-row > .link-button {
+  justify-self: start;
   padding-bottom: 10px;
 }
 
-.traveler-status {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 4px 12px;
-  min-height: 38px;
-  font-size: 14px;
+.traveler-joined {
+  padding: 8px 0;
+  color: var(--ink);
 }
 
 .status-joined {
+  margin-left: 8px;
   font-family: var(--type);
+  font-size: 13px;
   font-weight: 700;
+  color: var(--sage-700);
+}
+
+.invite-box {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+  margin: 12px 0 20px;
+  padding: 14px 16px;
+  border: 1.5px dashed var(--sage-500);
+  border-radius: 6px;
+  background: rgba(201, 212, 188, 0.22);
+}
+
+.invite-label {
+  font-family: var(--type);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
   color: var(--sage-700);
 }
 

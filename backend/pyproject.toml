@@ -1,8 +1,7 @@
 [project]
 name = "348-project"
 version = "0.1.0"
-description = "Add your description here"
-readme = "README.md"
+description = "Trip Itinerary Planner backend (CS348)"
 authors = [
     { name = "SeiyaMutreja", email = "seiyamutreja@gmail.com" }
 ]
@@ -14,9 +13,6 @@ dependencies = [
     "sqlalchemy>=2.1.6",
     "uvicorn[standard]>=0.52.4",
 ]
-
-[project.scripts]
-348-project = "348_project:main"
 
 [build-system]
 requires = ["uv_build>=0.12.7,<0.13.0"]

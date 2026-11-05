@@ -4,10 +4,23 @@
 import re
 from datetime import date, time
 from decimal import Decimal
+from typing import Annotated
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
+MAX_ID = 2**31 - 1  # the largest id a database INTEGER column is sure to hold
+DbId = Annotated[int, Field(ge=1, le=MAX_ID)]
+MAX_TRIP_DAYS = 365
+MIN_DISTINCT_PASSWORD_CHARS = 5
+
 EMAIL_PATTERN = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+
+
+def no_control_chars(value):
+    """Reject characters no one types, like the NUL byte, which Postgres refuses to store."""
+    if value is not None and any(ord(ch) < 32 for ch in value):
+        raise ValueError("Text can't contain control characters")
+    return value
 
 
 def clean_email(value):
@@ -21,11 +34,20 @@ def clean_email(value):
 class ItineraryItem(BaseModel):
     model_config = ConfigDict(str_strip_whitespace=True)
 
-    activity_id: int
+    activity_id: DbId
     day_number: int = Field(ge=1)
     start_time: time
     end_time: time
     notes: str | None = Field(default=None, max_length=255)
+
+    @field_validator("start_time", "end_time")
+    @classmethod
+    def whole_minutes_no_timezone(cls, value):
+        if value.tzinfo is not None:
+            raise ValueError("Times can't include a time zone")
+        return value.replace(second=0, microsecond=0)  # stored as 'HH:MM'
+
+    _check_notes = field_validator("notes")(no_control_chars)
 
     @model_validator(mode="after")
     def check_times(self):
@@ -47,12 +69,14 @@ class ItineraryItem(BaseModel):
 
 class TravelerIn(BaseModel):
     """A companion on a trip. New ones have no id yet; existing ones keep theirs, so saving
-    the form doesn't disconnect someone who has joined or cancel a code they were sent."""
+    the form doesn't disconnect someone who has joined."""
 
     model_config = ConfigDict(str_strip_whitespace=True)
 
-    trip_traveler_id: int | None = None
+    trip_traveler_id: DbId | None = None
     name: str = Field(min_length=1, max_length=100)
+
+    _check_name = field_validator("name")(no_control_chars)
 
 
 class InviteRedeemIn(BaseModel):
@@ -70,12 +94,19 @@ class SignupIn(BaseModel):
         value = value.strip()
         if not value:
             raise ValueError("Please enter your name")
-        return value
+        return no_control_chars(value)
 
     @field_validator("email")
     @classmethod
     def check_email(cls, value):
         return clean_email(value)
+
+    @field_validator("password")
+    @classmethod
+    def check_password(cls, value):
+        if len(set(value.strip())) < MIN_DISTINCT_PASSWORD_CHARS:
+            raise ValueError(f"Password needs at least {MIN_DISTINCT_PASSWORD_CHARS} different characters")
+        return value
 
 
 class LoginIn(BaseModel):
@@ -92,12 +123,14 @@ class TripIn(BaseModel):
     model_config = ConfigDict(str_strip_whitespace=True)
 
     title: str = Field(min_length=1, max_length=150)
-    destination_id: int
+    destination_id: DbId
     start_date: date
     end_date: date
     budget: Decimal = Field(ge=0, max_digits=10, decimal_places=2)
     itinerary: list[ItineraryItem] = []
     travelers: list[TravelerIn] = Field(default=[], max_length=50)  # companions, not the owner
+
+    _check_title = field_validator("title")(no_control_chars)
 
     @model_validator(mode="after")
     def check_trip(self):
@@ -105,6 +138,8 @@ class TripIn(BaseModel):
             raise ValueError("End date must be on or after start date")
 
         num_days = (self.end_date - self.start_date).days + 1
+        if num_days > MAX_TRIP_DAYS:
+            raise ValueError(f"A trip can't be longer than {MAX_TRIP_DAYS} days")
         for item in self.itinerary:
             if item.day_number > num_days:
                 raise ValueError(f"Day {item.day_number} is past the end of a {num_days}-day trip")

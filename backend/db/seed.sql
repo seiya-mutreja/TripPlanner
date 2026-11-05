@@ -258,20 +258,18 @@ INSERT INTO TripActivities (trip_id, activity_id, day_number, start_time, end_ti
   (26, 40, 4, '11:00', '12:30', NULL);
 
 -- Every trip's owner is one of its travelers.
-INSERT INTO TripTravelers (trip_id, display_name, user_id)
-SELECT t.trip_id, u.name, u.user_id
-FROM Trips t JOIN Users u ON u.user_id = t.owner_id
-ORDER BY t.trip_id;
+INSERT INTO TripTravelers (trip_id, user_id)
+SELECT trip_id, owner_id FROM Trips ORDER BY trip_id;
 
--- Companions: some have joined (user_id set), the rest are just names until they use an invite code.
+-- Companions: some have joined with a trip's invite code (user_id set), the rest are listed by name only.
 INSERT INTO TripTravelers (trip_id, display_name, user_id) VALUES
-  ( 1, 'Priya Patel',  2),
+  ( 1, NULL,           2),
   ( 1, 'Mei Chen',     NULL),
   ( 7, 'Chidi Okafor', NULL),
   ( 8, 'Anika Patel',  NULL),
-  (11, 'Alex Chen',    1),
-  (16, 'Sam Okafor',   5),
-  (19, 'Priya Patel',  2),
-  (22, 'Jordan Smith', 3),
+  (11, NULL,           1),
+  (16, NULL,           5),
+  (19, NULL,           2),
+  (22, NULL,           3),
   (24, 'Mei Chen',     NULL),
-  (26, 'Sam Okafor',   5);
+  (26, NULL,           5);

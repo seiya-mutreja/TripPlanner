@@ -44,12 +44,14 @@ function FilterForm({ initial, onRun, onClear }) {
   const [destinations, setDestinations] = useState([])
   const [travelers, setTravelers] = useState([])
   const [categories, setCategories] = useState([])
+  const [optionsError, setOptionsError] = useState(null)
 
   // Every option list comes from the database
   useEffect(() => {
-    getJSON('/api/destinations').then(setDestinations).catch(() => {})
-    getJSON('/api/travelers').then(setTravelers).catch(() => {})
-    getJSON('/api/categories').then(setCategories).catch(() => {})
+    const onFail = () => setOptionsError('Some filter options could not be loaded. Please reload the page.')
+    getJSON('/api/destinations').then(setDestinations).catch(onFail)
+    getJSON('/api/travelers').then(setTravelers).catch(onFail)
+    getJSON('/api/categories').then(setCategories).catch(onFail)
   }, [])
 
   const set = (name, value) => setF((prev) => ({ ...prev, [name]: value }))
@@ -71,6 +73,7 @@ function FilterForm({ initial, onRun, onClear }) {
         onRun(f)
       }}
     >
+      {optionsError && <p className="error form-error">{optionsError}</p>}
       <div className="filter-grid">
         <label>
           Destination

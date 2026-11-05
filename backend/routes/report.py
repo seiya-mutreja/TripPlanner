@@ -8,6 +8,7 @@ from sqlalchemy import bindparam, text
 
 from auth import current_user
 from db import engine
+from models import MAX_ID, DbId
 
 router = APIRouter(prefix="/api", dependencies=[Depends(current_user)])
 
@@ -31,7 +32,8 @@ def build_filter(user_id, destination_id, traveler, category_ids, date_from, dat
     if traveler:
         where.append(
             """EXISTS (SELECT 1 FROM TripTravelers tt
-                       WHERE tt.trip_id = s.trip_id AND tt.display_name = :trav)"""
+                       LEFT JOIN Users u ON u.user_id = tt.user_id
+                       WHERE tt.trip_id = s.trip_id AND COALESCE(u.name, tt.display_name) = :trav)"""
         )
         params["trav"] = traveler
     # Date range keeps trips that overlap it (a Nov 28 - Dec 3 trip counts for November)
@@ -67,13 +69,13 @@ def run(conn, sql, params):
 
 @router.get("/report")
 def report(
-    destination_id: int | None = None,
+    destination_id: int | None = Query(default=None, ge=1, le=MAX_ID),
     traveler: str | None = Query(default=None, max_length=100),
-    category_ids: list[int] = Query(default=[]),
+    category_ids: list[DbId] = Query(default=[]),
     date_from: date | None = None,
     date_to: date | None = None,
-    budget_min: float | None = Query(default=None, ge=0),
-    budget_max: float | None = Query(default=None, ge=0),
+    budget_min: float | None = Query(default=None, ge=0, allow_inf_nan=False),
+    budget_max: float | None = Query(default=None, ge=0, allow_inf_nan=False),
     sort: str = "start_date",
     user=Depends(current_user),
 ):

@@ -51,6 +51,8 @@ export default function TripFormPage() {
   const [isOwner, setIsOwner] = useState(true) // a new trip belongs to whoever creates it
   const [ownerName, setOwnerName] = useState('')
   const [companions, setCompanions] = useState([])
+  const [invite, setInvite] = useState(null) // only sent to the trip's owner
+  const [inviteError, setInviteError] = useState(null)
   const [destinations, setDestinations] = useState([])
   const [activities, setActivities] = useState([])
   const [loading, setLoading] = useState(isEdit)
@@ -77,6 +79,7 @@ export default function TripFormPage() {
           budget: String(t.budget),
         })
         setIsOwner(t.is_owner)
+        setInvite(t.invite ?? null)
         setOwnerName(t.travelers.find((x) => x.is_owner)?.name ?? '')
         setCompanions(
           t.travelers
@@ -86,7 +89,6 @@ export default function TripFormPage() {
               id: x.trip_traveler_id,
               name: x.name,
               joined: x.joined,
-              inviteActive: x.invite_active,
             })),
         )
         setRows(
@@ -130,14 +132,13 @@ export default function TripFormPage() {
     setCompanions((prev) => prev.map((c) => (c.key === key ? { ...c, ...changes } : c)))
   }
 
-  // The server returns the code only once, so it's shown here until the page changes
-  async function createInvite(c) {
-    updateCompanion(c.key, { inviteError: null })
+  // Cancels the current code
+  async function refreshInvite() {
+    setInviteError(null)
     try {
-      const invite = await sendJSON('POST', `/api/trips/${id}/travelers/${c.id}/invite`)
-      updateCompanion(c.key, { code: invite.code, inviteActive: true })
+      setInvite(await sendJSON('POST', `/api/trips/${id}/invite`))
     } catch (err) {
-      updateCompanion(c.key, { inviteError: err.message })
+      setInviteError(err.message)
     }
   }
 
@@ -265,47 +266,58 @@ export default function TripFormPage() {
         <h2>Travelers</h2>
         {isOwner ? (
           <>
+            {isEdit && invite ? (
+              <div className="invite-box">
+                <span className="invite-label">Invite code for this trip</span>
+                <code className="invite-code">{invite.code}</code>
+                <button
+                  type="button"
+                  className="link-button"
+                  onClick={() => navigator.clipboard.writeText(invite.code).catch(() => {})}
+                >
+                  Copy
+                </button>
+                <button type="button" className="link-button" onClick={refreshInvite}>
+                  Get a new code
+                </button>
+                <p className="invite-hint">
+                  Valid until{' '}
+                  {new Date(invite.expires_at * 1000).toLocaleString(undefined, {
+                    month: 'short',
+                    day: 'numeric',
+                    hour: 'numeric',
+                    minute: '2-digit',
+                  })}
+                  . Anyone with this code can enter it on the Join a Trip page until then, so it works for a whole
+                  group. They'll appear below under their account name, and can view and edit this trip. Only you can
+                  see this code. Getting a new code cancels this one straight away.
+                </p>
+                {inviteError && <p className="error">{inviteError}</p>}
+              </div>
+            ) : (
+              <p className="section-note">Save the trip to get its invite code.</p>
+            )}
+
             <p className="section-note">
-              You're on this trip automatically. Add anyone else by name. To let someone see and edit the trip,
-              get their invite code and send it to them. They enter it on the Join a Trip page.
+              You're on this trip automatically. You can also list someone without an account by name.
             </p>
             {companions.map((c) => (
               <div className="traveler-row" key={c.key}>
-                <label>
-                  Name
-                  <input
-                    required
-                    maxLength={100}
-                    value={c.name}
-                    onChange={(e) => updateCompanion(c.key, { name: e.target.value })}
-                  />
-                </label>
-                <div className="traveler-status">
-                  {c.joined && <span className="status-joined">Joined</span>}
-                  {!c.joined && !c.id && <span>Save the trip to get an invite code</span>}
-                  {!c.joined && c.id && !c.code && (
-                    <>
-                      {c.inviteActive && <span>Code sent, not used yet</span>}
-                      <button type="button" className="link-button" onClick={() => createInvite(c)}>
-                        {c.inviteActive ? 'Replace code' : 'Get invite code'}
-                      </button>
-                    </>
-                  )}
-                  {c.code && (
-                    <>
-                      <code className="invite-code">{c.code}</code>
-                      <button
-                        type="button"
-                        className="link-button"
-                        onClick={() => navigator.clipboard.writeText(c.code).catch(() => {})}
-                      >
-                        Copy
-                      </button>
-                      <span className="invite-hint">Works once, for 14 days. Won't be shown again.</span>
-                    </>
-                  )}
-                  {c.inviteError && <span className="error">{c.inviteError}</span>}
-                </div>
+                {c.joined ? (
+                  <span className="traveler-joined">
+                    {c.name} <span className="status-joined">Joined</span>
+                  </span>
+                ) : (
+                  <label>
+                    Name
+                    <input
+                      required
+                      maxLength={100}
+                      value={c.name}
+                      onChange={(e) => updateCompanion(c.key, { name: e.target.value })}
+                    />
+                  </label>
+                )}
                 <button
                   type="button"
                   className="link-button danger"
@@ -320,7 +332,7 @@ export default function TripFormPage() {
               className="secondary-button"
               onClick={() => setCompanions((prev) => [...prev, { key: nextKey++, name: '' }])}
             >
-              + Add traveler
+              + Add a name
             </button>
           </>
         ) : (

@@ -41,6 +41,8 @@ CREATE TABLE Trips (                           -- MAIN TABLE (Requirement 1)
   start_date      DATE NOT NULL,
   end_date        DATE NOT NULL,
   budget          DECIMAL(10,2) NOT NULL CHECK (budget >= 0),
+  invite_code        CHAR(12) UNIQUE,           -- current code to join this trip; owner-only
+  invite_expires_at  BIGINT,                    -- Unix time
   CHECK (end_date >= start_date)
 );
 
@@ -59,10 +61,9 @@ CREATE TABLE TripActivities (                  -- SUPPORTING TABLE (Requirement 
 CREATE TABLE TripTravelers (                   -- everyone on a trip, with or without an account
   trip_traveler_id   INTEGER PRIMARY KEY,
   trip_id            INTEGER NOT NULL REFERENCES Trips(trip_id) ON DELETE CASCADE,
-  display_name       VARCHAR(100) NOT NULL,     -- the name the trip's owner typed
-  user_id            INTEGER REFERENCES Users(user_id),  -- NULL until this person joins with a code
-  invite_hash        CHAR(64) UNIQUE,           -- SHA-256 of a one-time invite code, NULL if none
-  invite_expires_at  BIGINT,                    -- Unix time
+  display_name       VARCHAR(100),              -- only for someone listed by name, with no account
+  user_id            INTEGER REFERENCES Users(user_id),  -- joined: their name comes from Users
+  CHECK ((display_name IS NULL) <> (user_id IS NULL)),   -- exactly one of the two
   UNIQUE (trip_id, user_id)
 );
 
@@ -70,9 +71,12 @@ CREATE TABLE TripTravelers (                   -- everyone on a trip, with or wi
 CREATE VIEW TripSummary AS
 SELECT t.trip_id, t.title,
        t.owner_id,
-       (SELECT GROUP_CONCAT(display_name, ', ')
-        FROM (SELECT display_name FROM TripTravelers
-              WHERE trip_id = t.trip_id ORDER BY trip_traveler_id)) AS travelers,
+       (SELECT GROUP_CONCAT(name, ', ')
+        FROM (SELECT COALESCE(u.name, tt.display_name) AS name
+              FROM TripTravelers tt
+              LEFT JOIN Users u ON u.user_id = tt.user_id
+              WHERE tt.trip_id = t.trip_id
+              ORDER BY tt.trip_traveler_id)) AS travelers,
        t.destination_id, d.city,
        t.start_date, t.end_date,
        CAST(julianday(t.end_date) - julianday(t.start_date) AS INTEGER) + 1 AS num_days,
