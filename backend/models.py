@@ -1,4 +1,4 @@
-# Pydantic request models (TripIn, ItineraryItem, TravelerIn, SignupIn, LoginIn). See plan.md §4.
+# Pydantic request models (TripIn, ItineraryItem, TravelerIn, InviteRedeemIn, SignupIn, LoginIn). See plan.md §4.
 # FastAPI runs these checks before any SQL, and returns a 422 with the message if one fails.
 # The database constraints stay in place as a second line of defence.
 import re
@@ -46,17 +46,17 @@ class ItineraryItem(BaseModel):
 
 
 class TravelerIn(BaseModel):
-    """A companion on a trip. The email is optional; without one, they're just a name."""
+    """A companion on a trip. New ones have no id yet; existing ones keep theirs, so saving
+    the form doesn't disconnect someone who has joined or cancel a code they were sent."""
 
     model_config = ConfigDict(str_strip_whitespace=True)
 
+    trip_traveler_id: int | None = None
     name: str = Field(min_length=1, max_length=100)
-    email: str | None = None
 
-    @field_validator("email")
-    @classmethod
-    def check_email(cls, value):
-        return clean_email(value) if value else None
+
+class InviteRedeemIn(BaseModel):
+    code: str = Field(max_length=40)
 
 
 class SignupIn(BaseModel):
@@ -103,10 +103,6 @@ class TripIn(BaseModel):
     def check_trip(self):
         if self.end_date < self.start_date:
             raise ValueError("End date must be on or after start date")
-
-        emails = [t.email for t in self.travelers if t.email]
-        if len(emails) != len(set(emails)):
-            raise ValueError("The same email is listed for two travelers")
 
         num_days = (self.end_date - self.start_date).days + 1
         for item in self.itinerary:

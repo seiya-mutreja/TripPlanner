@@ -81,7 +81,13 @@ export default function TripFormPage() {
         setCompanions(
           t.travelers
             .filter((x) => !x.is_owner)
-            .map((x) => ({ key: nextKey++, name: x.name, email: x.email ?? '' })),
+            .map((x) => ({
+              key: nextKey++,
+              id: x.trip_traveler_id,
+              name: x.name,
+              joined: x.joined,
+              inviteActive: x.invite_active,
+            })),
         )
         setRows(
           t.itinerary.map((item) =>
@@ -124,6 +130,17 @@ export default function TripFormPage() {
     setCompanions((prev) => prev.map((c) => (c.key === key ? { ...c, ...changes } : c)))
   }
 
+  // The server returns the code only once, so it's shown here until the page changes
+  async function createInvite(c) {
+    updateCompanion(c.key, { inviteError: null })
+    try {
+      const invite = await sendJSON('POST', `/api/trips/${id}/travelers/${c.id}/invite`)
+      updateCompanion(c.key, { code: invite.code, inviteActive: true })
+    } catch (err) {
+      updateCompanion(c.key, { inviteError: err.message })
+    }
+  }
+
   function updateRow(key, changes) {
     setRows((prev) =>
       prev.map((r) => {
@@ -147,7 +164,7 @@ export default function TripFormPage() {
     const body = {
       ...trip,
       destination_id: Number(trip.destination_id),
-      travelers: isOwner ? companions.map((c) => ({ name: c.name, email: c.email.trim() || null })) : [],
+      travelers: isOwner ? companions.map((c) => ({ trip_traveler_id: c.id ?? null, name: c.name })) : [],
       itinerary: rows.map(({ activity_id, day_number, start_time, end_time, notes }) => ({
         activity_id: Number(activity_id),
         day_number: Number(day_number),
@@ -249,8 +266,8 @@ export default function TripFormPage() {
         {isOwner ? (
           <>
             <p className="section-note">
-              You're on this trip automatically. Add anyone else by name. If you add their email, they can
-              view and edit this trip once they have an account with that email.
+              You're on this trip automatically. Add anyone else by name. To let someone see and edit the trip,
+              get their invite code and send it to them. They enter it on the Join a Trip page.
             </p>
             {companions.map((c) => (
               <div className="traveler-row" key={c.key}>
@@ -263,16 +280,32 @@ export default function TripFormPage() {
                     onChange={(e) => updateCompanion(c.key, { name: e.target.value })}
                   />
                 </label>
-                <label>
-                  Email (optional)
-                  <input
-                    type="email"
-                    maxLength={150}
-                    autoComplete="off"
-                    value={c.email}
-                    onChange={(e) => updateCompanion(c.key, { email: e.target.value })}
-                  />
-                </label>
+                <div className="traveler-status">
+                  {c.joined && <span className="status-joined">Joined</span>}
+                  {!c.joined && !c.id && <span>Save the trip to get an invite code</span>}
+                  {!c.joined && c.id && !c.code && (
+                    <>
+                      {c.inviteActive && <span>Code sent, not used yet</span>}
+                      <button type="button" className="link-button" onClick={() => createInvite(c)}>
+                        {c.inviteActive ? 'Replace code' : 'Get invite code'}
+                      </button>
+                    </>
+                  )}
+                  {c.code && (
+                    <>
+                      <code className="invite-code">{c.code}</code>
+                      <button
+                        type="button"
+                        className="link-button"
+                        onClick={() => navigator.clipboard.writeText(c.code).catch(() => {})}
+                      >
+                        Copy
+                      </button>
+                      <span className="invite-hint">Works once, for 14 days. Won't be shown again.</span>
+                    </>
+                  )}
+                  {c.inviteError && <span className="error">{c.inviteError}</span>}
+                </div>
                 <button
                   type="button"
                   className="link-button danger"
@@ -285,7 +318,7 @@ export default function TripFormPage() {
             <button
               type="button"
               className="secondary-button"
-              onClick={() => setCompanions((prev) => [...prev, { key: nextKey++, name: '', email: '' }])}
+              onClick={() => setCompanions((prev) => [...prev, { key: nextKey++, name: '' }])}
             >
               + Add traveler
             </button>

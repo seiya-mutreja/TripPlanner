@@ -57,12 +57,12 @@ CREATE TABLE TripActivities (                  -- SUPPORTING TABLE (Requirement 
 );
 
 CREATE TABLE TripTravelers (                   -- everyone on a trip, with or without an account
-  trip_traveler_id  INTEGER PRIMARY KEY,
-  trip_id           INTEGER NOT NULL REFERENCES Trips(trip_id) ON DELETE CASCADE,
-  display_name      VARCHAR(100) NOT NULL,      -- the name the trip's owner typed
-  email             VARCHAR(150),               -- optional; used to link a later sign-up
-  user_id           INTEGER REFERENCES Users(user_id),  -- NULL until this person has an account
-  UNIQUE (trip_id, email),
+  trip_traveler_id   INTEGER PRIMARY KEY,
+  trip_id            INTEGER NOT NULL REFERENCES Trips(trip_id) ON DELETE CASCADE,
+  display_name       VARCHAR(100) NOT NULL,     -- the name the trip's owner typed
+  user_id            INTEGER REFERENCES Users(user_id),  -- NULL until this person joins with a code
+  invite_hash        CHAR(64) UNIQUE,           -- SHA-256 of a one-time invite code, NULL if none
+  invite_expires_at  BIGINT,                    -- Unix time
   UNIQUE (trip_id, user_id)
 );
 

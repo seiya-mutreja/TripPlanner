@@ -4,6 +4,7 @@ import './App.css'
 import { getJSON, sendJSON } from './api.js'
 import { Compass, MapBackdrop, RouteLine, Stamp } from './components/Decor.jsx'
 import AuthPage from './pages/AuthPage.jsx'
+import JoinPage from './pages/JoinPage.jsx'
 import TripsPage from './pages/TripsPage.jsx'
 import TripFormPage from './pages/TripFormPage.jsx'
 import ReportPage from './pages/ReportPage.jsx'
@@ -43,6 +44,7 @@ function App() {
             <NavLink className="tag" to="/trips" end>Trips</NavLink>
             <NavLink className="tag" to="/trips/new">New Trip</NavLink>
             <NavLink className="tag" to="/report">Report</NavLink>
+            <NavLink className="tag" to="/join">Join a Trip</NavLink>
           </nav>
         )}
         {user && (
@@ -65,6 +67,7 @@ function App() {
             <Route path="/trips/new" element={<TripFormPage key="new" />} />
             <Route path="/trips/:id/edit" element={<TripFormPage key="edit" />} />
             <Route path="/report" element={<ReportPage />} />
+            <Route path="/join" element={<JoinPage />} />
             <Route path="*" element={<h1>Page not found</h1>} />
           </Routes>
         )}

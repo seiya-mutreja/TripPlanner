@@ -18,14 +18,14 @@ COOKIE_NAME = "session"
 SESSION_SECONDS = 7 * 24 * 60 * 60
 COOKIE_SECURE = os.environ.get("COOKIE_SECURE", "false").lower() == "true"
 
-MAX_FAILED_LOGINS = 5
+MAX_FAILURES = 5
 LOCKOUT_SECONDS = 15 * 60
 
 hasher = PasswordHasher()
 # Verified against when the email is unknown, so both cases take the same time
 DUMMY_HASH = hasher.hash(secrets.token_urlsafe(16))
 
-failed_logins = {}  # email -> (count, time of first failure)
+failures = {}  # "login:<email>" or "invite:<user_id>" -> (count, time of first failure)
 
 
 def hash_password(password):
@@ -39,26 +39,26 @@ def password_matches(stored_hash, password):
         return False
 
 
-def login_locked(email):
-    count, first = failed_logins.get(email, (0, 0))
+def too_many_failures(key):
+    count, first = failures.get(key, (0, 0))
     if time.time() - first > LOCKOUT_SECONDS:
-        failed_logins.pop(email, None)
+        failures.pop(key, None)
         return False
-    return count >= MAX_FAILED_LOGINS
+    return count >= MAX_FAILURES
 
 
-def record_login_failure(email):
+def record_failure(key):
     now = time.time()
-    if len(failed_logins) > 10_000:  # keep memory bounded if someone tries endless addresses
-        for key, (_, first) in list(failed_logins.items()):
+    if len(failures) > 10_000:  # keep memory bounded if someone tries endless addresses
+        for old_key, (_, first) in list(failures.items()):
             if now - first > LOCKOUT_SECONDS:
-                del failed_logins[key]
-    count, first = failed_logins.get(email, (0, now))
-    failed_logins[email] = (count + 1, first)
+                del failures[old_key]
+    count, first = failures.get(key, (0, now))
+    failures[key] = (count + 1, first)
 
 
-def clear_login_failures(email):
-    failed_logins.pop(email, None)
+def clear_failures(key):
+    failures.pop(key, None)
 
 
 def token_hash(token):

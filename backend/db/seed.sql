@@ -210,17 +210,68 @@ INSERT INTO TripActivities (trip_id, activity_id, day_number, start_time, end_ti
   (18, 30, 5, '20:00', '22:30', NULL),
   (18, 25, 6, '10:00', '12:30', NULL);
 
+-- More trips for the Alex Chen demo account, so the report has plenty to filter when logged in as Alex.
+-- Trips 19, 23 and 25 are over budget on purpose.
+INSERT INTO Trips (title, owner_id, destination_id, start_date, end_date, budget) VALUES
+  ('Chicago Museum Weekend',   1, 1, '2026-02-20', '2026-02-22',  100.00),  -- 19 over
+  ('Lakefront Escape',         1, 1, '2026-06-05', '2026-06-07',  250.00),  -- 20
+  ('Chicago Fall Getaway',     1, 1, '2026-09-25', '2026-09-28',  400.00),  -- 21
+  ('New York Food Trip',       1, 2, '2026-05-08', '2026-05-10',  300.00),  -- 22
+  ('New York Shopping Spree',  1, 2, '2026-11-20', '2026-11-22',  300.00),  -- 23 over
+  ('Paris Long Weekend',       1, 3, '2026-06-25', '2026-06-28',  500.00),  -- 24
+  ('Paris Anniversary',        1, 3, '2026-10-14', '2026-10-16',  350.00),  -- 25 over
+  ('Toronto Summer Visit',     1, 5, '2026-08-01', '2026-08-04',  450.00);  -- 26
+
+INSERT INTO TripActivities (trip_id, activity_id, day_number, start_time, end_time, notes) VALUES
+  (19,  1, 1, '10:00', '13:00', NULL),
+  (19,  3, 1, '13:30', '15:00', 'Lunch after the museum'),
+  (19,  2, 2, '10:00', '12:30', NULL),
+  (20,  6, 1, '09:00', '10:00', NULL),
+  (20,  5, 1, '10:30', '12:30', NULL),
+  (20,  4, 2, '11:00', '14:00', NULL),
+  (20,  8, 2, '15:00', '16:30', NULL),
+  (20,  7, 2, '20:00', '22:00', NULL),
+  (21,  1, 1, '10:00', '13:00', NULL),
+  (21,  3, 2, '12:00', '13:30', NULL),
+  (21,  8, 2, '15:00', '16:30', NULL),
+  (21,  4, 3, '11:00', '14:00', NULL),
+  (21,  7, 3, '20:00', '22:00', NULL),
+  (22, 12, 1, '12:00', '13:00', NULL),
+  (22, 13, 1, '14:00', '16:00', NULL),
+  (22, 14, 1, '19:30', '22:30', NULL),
+  (22, 11, 2, '11:00', '13:00', NULL),
+  (23, 15, 1, '10:00', '13:00', NULL),
+  (23, 12, 2, '12:00', '13:00', NULL),
+  (23, 14, 2, '19:30', '22:30', NULL),
+  (24, 17, 1, '09:30', '13:30', NULL),
+  (24, 21, 2, '10:00', '11:30', NULL),
+  (24, 19, 2, '13:00', '16:00', NULL),
+  (24, 18, 3, '10:00', '13:00', NULL),
+  (24, 24, 4, '10:00', '12:00', NULL),
+  (25, 23, 1, '11:00', '13:00', NULL),
+  (25, 20, 1, '19:00', '21:30', NULL),
+  (25, 22, 2, '21:00', '23:00', NULL),
+  (26, 33, 1, '10:00', '13:00', NULL),
+  (26, 36, 1, '14:00', '16:00', NULL),
+  (26, 37, 2, '10:00', '14:00', NULL),
+  (26, 38, 3, '18:00', '20:30', NULL),
+  (26, 40, 4, '11:00', '12:30', NULL);
+
 -- Every trip's owner is one of its travelers.
-INSERT INTO TripTravelers (trip_id, display_name, email, user_id)
-SELECT t.trip_id, u.name, u.email, u.user_id
+INSERT INTO TripTravelers (trip_id, display_name, user_id)
+SELECT t.trip_id, u.name, u.user_id
 FROM Trips t JOIN Users u ON u.user_id = t.owner_id
 ORDER BY t.trip_id;
 
--- Companions: with an account (user_id set), email but no account yet, and name only.
-INSERT INTO TripTravelers (trip_id, display_name, email, user_id) VALUES
-  ( 1, 'Priya Patel', 'priya.patel@example.com', 2),
-  ( 1, 'Mei Chen',    NULL,                      NULL),
-  ( 7, 'Chidi Okafor', NULL,                     NULL),
-  ( 8, 'Anika Patel', 'anika.patel@example.com', NULL),
-  (11, 'Alex Chen',   'alex.chen@example.com',   1),
-  (16, 'Sam Okafor',  'sam.okafor@example.com',  5);
+-- Companions: some have joined (user_id set), the rest are just names until they use an invite code.
+INSERT INTO TripTravelers (trip_id, display_name, user_id) VALUES
+  ( 1, 'Priya Patel',  2),
+  ( 1, 'Mei Chen',     NULL),
+  ( 7, 'Chidi Okafor', NULL),
+  ( 8, 'Anika Patel',  NULL),
+  (11, 'Alex Chen',    1),
+  (16, 'Sam Okafor',   5),
+  (19, 'Priya Patel',  2),
+  (22, 'Jordan Smith', 3),
+  (24, 'Mei Chen',     NULL),
+  (26, 'Sam Okafor',   5);

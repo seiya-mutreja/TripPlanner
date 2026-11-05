@@ -2,15 +2,22 @@
 # Every write runs inside one `engine.begin()` block: it commits when the block finishes
 # and rolls back if anything inside raises, so a trip is never half-saved.
 #
-# Who can do what: anyone on a trip with an account can view and edit it; only the owner
-# can delete it or change its travelers. Anyone else gets a 404, as if it didn't exist.
+# Who can do what: anyone who has joined a trip can view and edit it; only the owner can
+# delete it or change its travelers. Anyone else gets a 404, as if it didn't exist.
+#
+# Joining: a one-time invite code is the only way onto someone else's trip. Emails aren't
+# verified here, so an email address can't be trusted to grant access.
+import re
+import secrets
+import time
+
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError
 
-from auth import current_user
+from auth import clear_failures, current_user, record_failure, token_hash, too_many_failures
 from db import engine, fetch_all
-from models import TripIn
+from models import InviteRedeemIn, TripIn
 
 router = APIRouter(prefix="/api", dependencies=[Depends(current_user)])
 
@@ -37,11 +44,15 @@ INSERT_ITEM = """
 """
 
 INSERT_TRAVELER = """
-    INSERT INTO TripTravelers (trip_id, display_name, email, user_id)
-    VALUES (:trip_id, :display_name, :email, :user_id)
+    INSERT INTO TripTravelers (trip_id, display_name, user_id)
+    VALUES (:trip_id, :display_name, :user_id)
 """
 
-CLASH_MESSAGE = "Could not save: unknown destination, a clashing time slot, or a repeated traveler"
+CLASH_MESSAGE = "Could not save: unknown destination or a clashing time slot"
+
+INVITE_SECONDS = 14 * 24 * 60 * 60
+# No 0/O or 1/I/L, so a code survives being read aloud. 12 characters is about 59 random bits.
+INVITE_ALPHABET = "23456789ABCDEFGHJKMNPQRSTUVWXYZ"
 
 # Trips this user may see: the condition used by every read of a trip
 VISIBLE_TO_USER = "trip_id IN (SELECT trip_id FROM TripTravelers WHERE user_id = :user_id)"
@@ -56,20 +67,39 @@ def save_itinerary(conn, trip_id, trip):
             )
 
 
-def save_companions(conn, trip_id, trip, user):
-    """Insert the submitted companions. An email belonging to an account links to it."""
-    for t in trip.travelers:
-        if t.email == user["email"]:
-            raise HTTPException(400, "You're already on this trip, so you don't need to add yourself")
-        linked = None
-        if t.email:
-            linked = conn.execute(
-                text("SELECT user_id FROM Users WHERE email = :email"), {"email": t.email}
-            ).scalar_one_or_none()
-        conn.execute(
-            text(INSERT_TRAVELER),
-            {"trip_id": trip_id, "display_name": t.name, "email": t.email, "user_id": linked},
+def save_companions(conn, trip_id, trip, owner_id):
+    """Make the trip's companions match the form: remove, rename and add. Kept rows keep their
+    link to an account and any unused invite code. The owner's own row is never touched."""
+    existing = {
+        row[0]
+        for row in conn.execute(
+            text(
+                """
+                SELECT trip_traveler_id FROM TripTravelers
+                WHERE trip_id = :trip_id AND (user_id IS NULL OR user_id <> :owner_id)
+                """
+            ),
+            {"trip_id": trip_id, "owner_id": owner_id},
         )
+    }
+    submitted = {t.trip_traveler_id for t in trip.travelers if t.trip_traveler_id is not None}
+    if submitted - existing:
+        raise HTTPException(400, "One of those travelers is no longer on this trip. Please reload.")
+
+    for removed in existing - submitted:
+        conn.execute(
+            text("DELETE FROM TripTravelers WHERE trip_traveler_id = :id"), {"id": removed}
+        )
+    for t in trip.travelers:
+        if t.trip_traveler_id is None:
+            conn.execute(
+                text(INSERT_TRAVELER), {"trip_id": trip_id, "display_name": t.name, "user_id": None}
+            )
+        else:
+            conn.execute(
+                text("UPDATE TripTravelers SET display_name = :name WHERE trip_traveler_id = :id"),
+                {"name": t.name, "id": t.trip_traveler_id},
+            )
 
 
 def trip_owner_or_404(conn, trip_id, user):
@@ -81,6 +111,20 @@ def trip_owner_or_404(conn, trip_id, user):
     if owner_id is None:
         raise HTTPException(404, "Trip not found")
     return owner_id
+
+
+def traveler_view(t, owner_id, viewer_is_owner):
+    """What the browser may see about a traveler. Invite details never leave the server,
+    and only the owner sees who has joined."""
+    view = {
+        "trip_traveler_id": t["trip_traveler_id"],
+        "name": t["name"],
+        "is_owner": t["user_id"] == owner_id,
+    }
+    if viewer_is_owner:
+        view["joined"] = t["user_id"] is not None
+        view["invite_active"] = bool(t["invite_hash"]) and t["invite_expires_at"] > time.time()
+    return view
 
 
 @router.get("/trips")
@@ -108,7 +152,7 @@ def get_trip(trip_id: int, user=Depends(current_user)):
 
     travelers = fetch_all(
         """
-        SELECT trip_traveler_id, display_name AS name, email, user_id
+        SELECT trip_traveler_id, display_name AS name, user_id, invite_hash, invite_expires_at
         FROM TripTravelers
         WHERE trip_id = :trip_id
         ORDER BY trip_traveler_id
@@ -129,17 +173,7 @@ def get_trip(trip_id: int, user=Depends(current_user)):
     return {
         **trip,
         "is_owner": is_owner,
-        # Companions' emails go only to the owner who entered them. Whether a traveler has an
-        # account is never sent, so adding an email can't be used to test who has signed up.
-        "travelers": [
-            {
-                "trip_traveler_id": t["trip_traveler_id"],
-                "name": t["name"],
-                "email": t["email"] if is_owner else None,
-                "is_owner": t["user_id"] == trip["owner_id"],
-            }
-            for t in travelers
-        ],
+        "travelers": [traveler_view(t, trip["owner_id"], is_owner) for t in travelers],
         "itinerary": itinerary,
     }
 
@@ -156,11 +190,10 @@ def create_trip(trip: TripIn, user=Depends(current_user)):
                 {
                     "trip_id": trip_id,
                     "display_name": user["name"],
-                    "email": user["email"],
                     "user_id": user["user_id"],
                 },
             )
-            save_companions(conn, trip_id, trip, user)
+            save_companions(conn, trip_id, trip, user["user_id"])
             save_itinerary(conn, trip_id, trip)
     except IntegrityError:
         raise HTTPException(409, CLASH_MESSAGE)
@@ -178,16 +211,7 @@ def update_trip(trip_id: int, trip: TripIn, user=Depends(current_user)):
             save_itinerary(conn, trip_id, trip)
             # Companions can edit the trip, but only the owner can change who's on it
             if owner_id == user["user_id"]:
-                conn.execute(
-                    text(
-                        """
-                        DELETE FROM TripTravelers
-                        WHERE trip_id = :trip_id AND (user_id IS NULL OR user_id <> :owner_id)
-                        """
-                    ),
-                    {"trip_id": trip_id, "owner_id": owner_id},
-                )
-                save_companions(conn, trip_id, trip, user)
+                save_companions(conn, trip_id, trip, owner_id)
     except IntegrityError:
         raise HTTPException(409, CLASH_MESSAGE)
     return {"trip_id": trip_id}
@@ -202,3 +226,77 @@ def delete_trip(trip_id: int, user=Depends(current_user)):
         # ON DELETE CASCADE removes the trip's TripActivities and TripTravelers rows.
         conn.execute(text("DELETE FROM Trips WHERE trip_id = :trip_id"), {"trip_id": trip_id})
     return {"deleted": trip_id}
+
+
+def normalize_code(code):
+    """Accept a code however it was typed or pasted: lowercase, spaces, with or without dashes."""
+    return re.sub(r"[^A-Z0-9]", "", code.upper())
+
+
+@router.post("/trips/{trip_id}/travelers/{trip_traveler_id}/invite")
+def create_invite(trip_id: int, trip_traveler_id: int, user=Depends(current_user)):
+    """Make a new code for a traveler who hasn't joined. Replaces any earlier code.
+    The code is returned only here: the database keeps just its hash."""
+    code = "".join(secrets.choice(INVITE_ALPHABET) for _ in range(12))
+    expires_at = int(time.time()) + INVITE_SECONDS
+    with engine.begin() as conn:
+        owner_id = trip_owner_or_404(conn, trip_id, user)
+        if owner_id != user["user_id"]:
+            raise HTTPException(403, "Only the person who created this trip can invite travelers")
+        result = conn.execute(
+            text(
+                """
+                UPDATE TripTravelers
+                SET invite_hash = :hash, invite_expires_at = :expires_at
+                WHERE trip_traveler_id = :id AND trip_id = :trip_id AND user_id IS NULL
+                """
+            ),
+            {"hash": token_hash(code), "expires_at": expires_at, "id": trip_traveler_id, "trip_id": trip_id},
+        )
+        if result.rowcount == 0:
+            raise HTTPException(400, "This traveler has already joined or is no longer on this trip")
+    return {"code": f"{code[:4]}-{code[4:8]}-{code[8:]}", "expires_at": expires_at}
+
+
+@router.post("/invites/redeem")
+def redeem_invite(body: InviteRedeemIn, user=Depends(current_user)):
+    failure_key = f"invite:{user['user_id']}"
+    if too_many_failures(failure_key):
+        raise HTTPException(429, "Too many failed attempts. Please try again in 15 minutes.")
+
+    code_hash = token_hash(normalize_code(body.code))
+    with engine.begin() as conn:
+        # One statement, so two people submitting the same code can't both succeed
+        trip_id = conn.execute(
+            text(
+                """
+                UPDATE TripTravelers
+                SET user_id = :me, invite_hash = NULL, invite_expires_at = NULL
+                WHERE invite_hash = :hash AND invite_expires_at > :now AND user_id IS NULL
+                  AND NOT EXISTS (SELECT 1 FROM TripTravelers mine
+                                  WHERE mine.trip_id = TripTravelers.trip_id AND mine.user_id = :me)
+                RETURNING trip_id
+                """
+            ),
+            {"me": user["user_id"], "hash": code_hash, "now": int(time.time())},
+        ).scalar_one_or_none()
+
+    if trip_id is not None:
+        clear_failures(failure_key)
+        return {"trip_id": trip_id}
+
+    # A valid code wasn't used: this user may already be on that trip. The code stays usable.
+    already_on_trip = fetch_all(
+        """
+        SELECT mine.trip_id
+        FROM TripTravelers invited
+        JOIN TripTravelers mine ON mine.trip_id = invited.trip_id AND mine.user_id = :me
+        WHERE invited.invite_hash = :hash AND invited.invite_expires_at > :now
+        """,
+        {"me": user["user_id"], "hash": code_hash, "now": int(time.time())},
+    )
+    if already_on_trip:
+        raise HTTPException(409, "You're already on this trip")
+
+    record_failure(failure_key)
+    raise HTTPException(400, "That code isn't valid. It may have expired or already been used.")

@@ -4,13 +4,13 @@ from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError
 
 from auth import (
-    clear_login_failures,
+    clear_failures,
     end_session,
     hash_password,
-    login_locked,
     password_matches,
-    record_login_failure,
+    record_failure,
     start_session,
+    too_many_failures,
     user_from_token,
 )
 from db import engine, fetch_all
@@ -33,12 +33,6 @@ def signup(body: SignupIn, response: Response):
                 ),
                 {"name": body.name, "email": body.email, "password_hash": hash_password(body.password)},
             ).scalar_one()
-            # Connect trips where someone already listed this email as a companion.
-            # The email isn't verified: see "Known limitations" in the README.
-            conn.execute(
-                text("UPDATE TripTravelers SET user_id = :user_id WHERE email = :email AND user_id IS NULL"),
-                {"user_id": user_id, "email": body.email},
-            )
             start_session(conn, response, user_id)
     except IntegrityError:
         raise HTTPException(409, "An account with this email already exists")
@@ -50,7 +44,8 @@ def login(body: LoginIn, response: Response):
     # Same message for a wrong password and an unknown email, so neither reveals who has an account
     bad_login = HTTPException(401, "Incorrect email or password")
 
-    if login_locked(body.email):
+    failure_key = f"login:{body.email}"
+    if too_many_failures(failure_key):
         raise HTTPException(429, "Too many failed attempts. Please try again in 15 minutes.")
 
     rows = fetch_all(
@@ -59,10 +54,10 @@ def login(body: LoginIn, response: Response):
     )
     user = rows[0] if rows else None
     if not password_matches(user["password_hash"] if user else None, body.password):
-        record_login_failure(body.email)
+        record_failure(failure_key)
         raise bad_login
 
-    clear_login_failures(body.email)
+    clear_failures(failure_key)
     with engine.begin() as conn:
         start_session(conn, response, user["user_id"])
     return {"user_id": user["user_id"], "name": user["name"], "email": user["email"]}
