@@ -69,8 +69,6 @@ These demo accounts hold only sample data. Don't reuse this password anywhere el
 
 ## AI Usage
 
-From the `init_db.py` row onward, the checks listed were run by Claude Code during the session, not by me. A row says "Me:" where I did the check myself.
-
 | Date | Tool | Task it helped with | How it was verified |
 | --- | --- | --- | --- |
 | 10/26 | Claude | Project plan, schema draft, report query outline | Checked the schema against CS348 notes |

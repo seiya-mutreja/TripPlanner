@@ -438,20 +438,75 @@ You're about 2 days behind the original schedule, so the steps below are compres
 
 ## 8. Stage 2 demo script (target \~10 min)
 
-1. **Intro (30s):** what the app does and the stack (React → FastAPI → SQLite, with Postgres planned for deployment).
-2. **Database design (2 min):** open `schema_sqlite.sql` and walk through each table, its PK and FKs, the junction table, CASCADE (and the FK pragma), the CHECK/UNIQUE constraints, and the `TripSummary` view.
-3. **Requirement 1 (3–4 min):**
-   - **Insert:** create a trip with 3 activities. Show the new rows in `Trips` and `TripActivities` in the `sqlite3` CLI or DB Browser for SQLite.
-   - **Update:** change the budget and dates, remove one activity, add another. Show the rows again.
-   - **Delete:** delete a trip. Show that its `TripActivities` rows are gone (cascade).
-   - **Code:** the route handlers, the bound-parameter SQL, the Pydantic model, and the `engine.begin()` transaction block.
-4. **Requirement 2 (3–4 min):**
-   - Run the report (e.g. destination = Chicago, Food + Museum, budget $200–$1500). Note the numbers.
-   - Go to the editor and change data (add an expensive activity to a matching trip, or delete one).
-   - Run **the same filters** again and point out the changed rows and stats (before/after).
-   - **Code:** `build_filter`, how each filter becomes a bound parameter, the view, and the stats CTE.
-5. **Dynamic UI (1 min):** the lookup endpoints and the React `.map()`. Insert a destination in the DB, refresh, and show it appear.
-6. **Known limitations (30s):** acknowledging minor bugs is encouraged by the FAQ.
+### Setup (before you hit record)
+
+1. From `backend/`, reset the data and start both servers:
+   - `uv run python init_db.py`, then `uv run uvicorn main:app --reload`
+   - in `frontend/`: `npm run dev`
+2. Log in as **Alex Chen** (the demo password is in the README). Alex sees 12 trips, 3 of them over budget.
+3. Open a second terminal in `backend/`, run `sqlite3 trips.db`, and paste **section 0** of `db/demo.sql`. This turns on table output and sets `:trip` to 27, the id the new trip will get.
+4. Lay the screen out with the browser on one side and the terminal on the other. Open the code files in your editor, and make the fonts big.
+
+All the SQL you run during the demo is in `backend/db/demo.sql`. Paste one section at a time, when the script says to.
+
+### Script
+
+1. **Intro (30s):** a trip planner where you build a day-by-day itinerary from an activity catalog and get a filtered report. The stack is React → FastAPI → SQLite through SQLAlchemy Core with raw SQL (no ORM). Postgres comes in Stage 3.
+
+2. **Database design (2 min):** open `db/schema_sqlite.sql`.
+   - **Lookup tables:** `Destinations`, `Categories` and `Activities` (the catalog, with an FK to both).
+   - **`Users` and `Sessions`:** passwords are stored only as Argon2 hashes, and sessions only as SHA-256 hashes of the cookie token.
+   - **`Trips`, the main table:** FK to its owner and destination; `CHECK (end_date >= start_date)` and `budget >= 0`.
+   - **`TripActivities`, the junction table** between `Trips` and `Activities`: `ON DELETE CASCADE`, `CHECK (end_time > start_time)`, and `UNIQUE (trip_id, day_number, start_time)` so two activities can't share a slot.
+   - **`TripTravelers`:** a traveler is either an account (`user_id`) or a name only (`display_name`). The CHECK requires exactly one of the two.
+   - **The `TripSummary` view:** computes each trip's length, activity count, estimated total and over-budget flag. Both the trips page and the report read from it.
+   - **Foreign keys in SQLite:** they're off by default, so `db.py` turns them on for every connection.
+
+3. **Requirement 1: insert, update, delete (3–4 min)**
+   - **Insert:** click New Trip and fill it in:
+     - Title "Toronto Weekend", Toronto, 2026-12-04 to 2026-12-06, budget $300.
+     - Add "Riya" as a name-only traveler.
+     - Itinerary: Royal Ontario Museum (day 1, 10:00), Kensington Market Food Walk (day 1, 14:00), Distillery District Night Out (day 2, 19:00).
+     - Save. Paste **section 1**: one row in `Trips`, three in `TripActivities`, and two in `TripTravelers` (Alex as an account, Riya as a name).
+   - **Update:** open the trip:
+     - Change the budget to $250 and the end date to 2026-12-07.
+     - Remove the Distillery row, and add CN Tower EdgeWalk on day 3 at 11:00.
+     - Save, then run section 1 again (press ↑ in sqlite3). Point out the new budget, the end date, the removed row and the added row. The live cost shows the trip now over budget.
+   - **Optional, a rejected save:** give two rows the same day and time, then save. The error appears and section 1 shows nothing changed. Explain that the form check stops it here, and that any error inside the save (a clashing slot hitting the UNIQUE constraint, or an activity from another city) raises inside `engine.begin()` and rolls back the whole trip.
+   - **Delete:** open the trip, click Delete trip and confirm. Paste **section 3**: all three counts are 0, because the cascade removed the itinerary and traveler rows.
+   - **Code** (`routes/trips.py` and `models.py`):
+     - `TripIn` / `ItineraryItem` validate dates, times, days within the trip, and overlapping activities.
+     - `create_trip` / `update_trip` / `delete_trip` each run inside one `with engine.begin()` block, which commits at the end and rolls back on any error.
+     - `INSERT_TRIP ... RETURNING trip_id`, and `INSERT_ITEM`, an `INSERT ... SELECT` that only inserts if the activity is in the trip's city.
+     - Every value is a bound `:name` parameter.
+     - Each query checks that the user is on the trip, and other users get a 404.
+
+4. **Requirement 2: the report, before and after a change (3–4 min)**
+   - **Before:** on Report, choose Destination Chicago, category Food, budget $150–$500, and click Run report.
+     - **3 trips:** Chicago Food Weekend, Lakefront Escape, Chicago Fall Getaway.
+     - **Stats:** avg. length 3.3 days, avg. cost $178.33, 1.4 activities per day, **0% over budget**.
+     - Optionally, paste **section 4** to show that the same SQL gives the same numbers.
+   - **Change:** click Edit on **Lakefront Escape** ($175 of $250). Add two rows on day 3: West Loop Food Tour at 10:00 and Deep-Dish Pizza Lunch at 14:00. Save, which returns you to the report with the same filters.
+   - **After:** Lakefront Escape is now $290 and marked over budget. Avg. cost is **$216.67**, activities per day **1.6**, and over budget **33%**. The category totals change too: Food goes up.
+   - **Code** (`routes/report.py`):
+     - `build_filter` adds a fixed condition string for each filter that's set, and puts the value in `params`. User input never goes into the SQL text.
+     - The report is always limited to the user's own trips.
+     - The category filter uses `EXISTS`, so totals still count the whole trip. `IN :cats` expands to one placeholder per id.
+     - `ORDER_BY` is a whitelist.
+     - The stats query is a CTE (`WITH matching AS ...`) over the view, with `NULLIF` to avoid dividing by zero.
+     - The form keeps the filters in the URL, which is why the same report reruns after the edit.
+
+5. **Dynamic UI (1 min):**
+   - Show `routes/lookups.py`, which has one `SELECT` per list.
+   - Show `TripFormPage.jsx` and `ReportPage.jsx`: the `useEffect` fetch and the `.map()` that renders the `<option>` and checkbox elements.
+   - Paste the `INSERT` in **section 5**, refresh New Trip, and Lisbon appears in the destination list. Then run the `DELETE` in section 5.
+   - The Traveler filter is also built from the database.
+
+6. **Known limitations (30s):** pick 2–3 from the README, for example:
+   - Emails aren't verified, which is why only invite codes grant access.
+   - The login lockout counter is in memory.
+   - The traveler filter matches by name.
+   - SQLite has a single writer; Postgres and row locks come in Stage 3.
 
 ---
 
