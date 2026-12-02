@@ -1,4 +1,3 @@
--- SQLite schema: tables + TripSummary view. See plan.md §3.
 CREATE TABLE Destinations (
   destination_id  INTEGER PRIMARY KEY,
   city            VARCHAR(100) NOT NULL,
@@ -8,10 +7,10 @@ CREATE TABLE Destinations (
 
 CREATE TABLE Categories (
   category_id  INTEGER PRIMARY KEY,
-  name         VARCHAR(50) NOT NULL UNIQUE      -- Museum, Food, Outdoors, Nightlife, ...
+  name         VARCHAR(50) NOT NULL UNIQUE 
 );
 
-CREATE TABLE Activities (                      -- catalog of things to do
+CREATE TABLE Activities (
   activity_id     INTEGER PRIMARY KEY,
   name            VARCHAR(150) NOT NULL,
   destination_id  INTEGER NOT NULL REFERENCES Destinations(destination_id),
@@ -20,33 +19,33 @@ CREATE TABLE Activities (                      -- catalog of things to do
   duration_min    INTEGER NOT NULL CHECK (duration_min > 0)
 );
 
-CREATE TABLE Users (                           -- people who can log in
+CREATE TABLE Users (                          
   user_id        INTEGER PRIMARY KEY,
   name           VARCHAR(100) NOT NULL,
-  email          VARCHAR(150) NOT NULL UNIQUE,  -- always stored in lowercase
-  password_hash  VARCHAR(255) NOT NULL          -- Argon2 hash, never the password itself
+  email          VARCHAR(150) NOT NULL UNIQUE, 
+  password_hash  VARCHAR(255) NOT NULL          
 );
 
-CREATE TABLE Sessions (                        -- one row per logged-in browser
-  token_hash  CHAR(64) PRIMARY KEY,            -- SHA-256 of the cookie's token
+CREATE TABLE Sessions (                        
+  token_hash  CHAR(64) PRIMARY KEY,            
   user_id     INTEGER NOT NULL REFERENCES Users(user_id) ON DELETE CASCADE,
-  expires_at  BIGINT NOT NULL                  -- Unix time
+  expires_at  BIGINT NOT NULL             
 );
 
-CREATE TABLE Trips (                           -- MAIN TABLE (Requirement 1)
+CREATE TABLE Trips (                         
   trip_id         INTEGER PRIMARY KEY,
   title           VARCHAR(150) NOT NULL,
-  owner_id        INTEGER NOT NULL REFERENCES Users(user_id),  -- whoever created the trip
+  owner_id        INTEGER NOT NULL REFERENCES Users(user_id),
   destination_id  INTEGER NOT NULL REFERENCES Destinations(destination_id),
   start_date      DATE NOT NULL,
   end_date        DATE NOT NULL,
   budget          DECIMAL(10,2) NOT NULL CHECK (budget >= 0),
-  invite_code        CHAR(12) UNIQUE,           -- current code to join this trip; owner-only
-  invite_expires_at  BIGINT,                    -- Unix time
+  invite_code        CHAR(12) UNIQUE,           
+  invite_expires_at  BIGINT,                   
   CHECK (end_date >= start_date)
 );
 
-CREATE TABLE TripActivities (                  -- SUPPORTING TABLE (Requirement 1)
+CREATE TABLE TripActivities (                  
   trip_activity_id  INTEGER PRIMARY KEY,
   trip_id           INTEGER NOT NULL REFERENCES Trips(trip_id) ON DELETE CASCADE,
   activity_id       INTEGER NOT NULL REFERENCES Activities(activity_id),
@@ -58,16 +57,16 @@ CREATE TABLE TripActivities (                  -- SUPPORTING TABLE (Requirement 
   UNIQUE (trip_id, day_number, start_time)
 );
 
-CREATE TABLE TripTravelers (                   -- everyone on a trip, with or without an account
+CREATE TABLE TripTravelers (                   
   trip_traveler_id   INTEGER PRIMARY KEY,
   trip_id            INTEGER NOT NULL REFERENCES Trips(trip_id) ON DELETE CASCADE,
-  display_name       VARCHAR(100),              -- only for someone listed by name, with no account
-  user_id            INTEGER REFERENCES Users(user_id),  -- joined: their name comes from Users
-  CHECK ((display_name IS NULL) <> (user_id IS NULL)),   -- exactly one of the two
+  display_name       VARCHAR(100),             
+  user_id            INTEGER REFERENCES Users(user_id),  
+  CHECK ((display_name IS NULL) <> (user_id IS NULL)),  
   UNIQUE (trip_id, user_id)
 );
 
--- One row per trip with its computed totals. The report filters this view (§5).
+
 CREATE VIEW TripSummary AS
 SELECT t.trip_id, t.title,
        t.owner_id,
@@ -80,7 +79,6 @@ SELECT t.trip_id, t.title,
        t.destination_id, d.city,
        t.start_date, t.end_date,
        CAST(julianday(t.end_date) - julianday(t.start_date) AS INTEGER) + 1 AS num_days,
-       -- Postgres: (t.end_date - t.start_date + 1) AS num_days,
        COUNT(ta.trip_activity_id)   AS num_activities,
        COALESCE(SUM(a.est_cost), 0) AS est_total,
        t.budget,

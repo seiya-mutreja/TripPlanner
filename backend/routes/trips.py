@@ -20,7 +20,7 @@ from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError
 
 from auth import clear_failures, current_user, record_failure, too_many_failures
-from db import engine, fetch_all
+from db import IS_POSTGRES, engine, fetch_all
 from models import MAX_ID, InviteRedeemIn, TripIn
 
 router = APIRouter(prefix="/api", dependencies=[Depends(current_user)])
@@ -40,11 +40,17 @@ UPDATE_TRIP = """
     WHERE trip_id = :trip_id
 """
 
+# Postgres treats a bare text parameter in a SELECT list as text, and won't put text in a
+# TIME column without a cast. SQLite has no TIME type (its CAST would turn '10:00' into the
+# number 10), so there the times stay plain parameters, stored as 'HH:MM' text.
+TIME_PARAM = "CAST(:{} AS TIME)" if IS_POSTGRES else ":{}"
+
 # Inserts the row only if the activity exists AND is in the trip's city.
 # If it inserts nothing, the route raises and the whole transaction rolls back.
-INSERT_ITEM = """
+INSERT_ITEM = f"""
     INSERT INTO TripActivities (trip_id, activity_id, day_number, start_time, end_time, notes)
-    SELECT :trip_id, a.activity_id, :day_number, :start_time, :end_time, :notes
+    SELECT :trip_id, a.activity_id, :day_number,
+           {TIME_PARAM.format("start_time")}, {TIME_PARAM.format("end_time")}, :notes
     FROM Activities a
     WHERE a.activity_id = :activity_id AND a.destination_id = :destination_id
 """
@@ -136,6 +142,11 @@ def traveler_view(t, owner_id, viewer_is_owner):
     return view
 
 
+def hhmm(value):
+    """A time as 'HH:MM'. Postgres returns datetime.time; SQLite returns the stored text."""
+    return value.strftime("%H:%M") if hasattr(value, "strftime") else value
+
+
 def format_code(code):
     return f"{code[:4]}-{code[4:8]}-{code[8:]}"
 
@@ -218,7 +229,10 @@ def get_trip(trip_id: TripId, user=Depends(current_user)):
         **trip,
         "is_owner": is_owner,
         "travelers": [traveler_view(t, trip["owner_id"], is_owner) for t in travelers],
-        "itinerary": itinerary,
+        "itinerary": [
+            {**item, "start_time": hhmm(item["start_time"]), "end_time": hhmm(item["end_time"])}
+            for item in itinerary
+        ],
         **({"invite": current_invite(trip_id)} if is_owner else {}),
     }
 

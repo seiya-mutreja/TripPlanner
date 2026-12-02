@@ -519,25 +519,19 @@ All the SQL you run during the demo is in `backend/db/demo.sql`. Paste one secti
 - The dynamic `WHERE` in the report is assembled only from fixed strings in the code. User values never go into the SQL text. Expanding `IN :cats` generates one placeholder per value.
 - Also: Pydantic validates types and ranges, and any dynamic `ORDER BY` column must come from a whitelist.
 
-### Indexes (6%): each tied to a specific query
+### Indexes (6%): done, in `backend/db/indexes.sql`
 
-```sql
-CREATE INDEX idx_trips_dest_start      ON Trips(destination_id, start_date);
-CREATE INDEX idx_trips_traveler        ON Trips(traveler_id);
-CREATE INDEX idx_tripacts_trip         ON TripActivities(trip_id);
-CREATE INDEX idx_activities_dest_cat   ON Activities(destination_id, category_id);
-```
+`init_db.py` creates them on SQLite and Postgres. `uv run python index_demo.py` (Postgres) prints `EXPLAIN ANALYZE` without and with them, on 50,000 extra trips that it rolls back afterwards.
 
-| Index | Supports |
-| --- | --- |
-| `Trips(destination_id, start_date)` | Report: destination + date-range filter |
-| `Trips(traveler_id)` | Report: traveler filter |
-| `TripActivities(trip_id)` | View joins; loading a trip in the editor; delete/cascade. The `UNIQUE (trip_id, day_number, start_time)` index already starts with `trip_id`, so explain whether this extra index is needed |
-| `Activities(destination_id, category_id)` | Itinerary activity dropdown; category `EXISTS` in the report |
-| `Categories(name)` / `Destinations(city, country)` | The UNIQUE constraints already create these indexes; mention that |
+| Index | Query it serves | Without -> with (50k trips) |
+| --- | --- | --- |
+| `TripTravelers(user_id, trip_id)` | "Trips this user is on": trips list, trip page, report, travelers dropdown | Trips list 3.5 -> 0.8 ms; travelers dropdown 2.9 -> 0.17 ms (index-only scan) |
+| `Activities(destination_id, name)` | Itinerary activity dropdown (`WHERE destination_id ORDER BY name`, no sort step) | 1.8 -> 0.08 ms |
+| `Sessions(expires_at)` | Expired-session cleanup on every login / sign-up | 3.1 -> 0.03 ms |
 
-- Show `EXPLAIN ANALYZE` on Postgres (or `EXPLAIN QUERY PLAN` on SQLite) before and after adding an index.
-- With only about 20 trips, Postgres will choose a sequential scan anyway. Generate a few thousand trips with a script for the index demo so the plan actually changes.
+- **Already indexed by constraints:** every PK and UNIQUE, e.g. `Users(email)`, `Sessions(token_hash)`, `Trips(invite_code)`. `TripActivities` and `TripTravelers` have UNIQUE indexes that start with `trip_id`, so a separate `trip_id` index would duplicate them.
+- **Tried and rejected:** `Trips(destination_id, start_date)` for the report's filters only went from 51 to 42 ms. The report builds the `TripSummary` view for every trip in that city and only then keeps the user's trips, because Postgres can't apply `trip_id IN (SELECT ...)` inside the view's GROUP BY. Writing it as `trip_id = ANY(ARRAY(SELECT ...))` lets Postgres apply it first, which brings the report to 0.8 ms (not applied yet).
+- Postgres 18 can "skip scan" the `(trip_id, user_id)` index for `user_id = ?`, but it has to step through every trip, which is why the dedicated index still wins.
 
 ### Transactions & isolation (6%), shown on Postgres
 
@@ -595,7 +589,7 @@ Policy reminders: you must be able to explain every line, verify against the off
 **Stage 3**
 
 - [ ] `schema_postgres.sql`; app runs against Postgres locally
-- [ ] Indexes created + `EXPLAIN ANALYZE` evidence
+- [x] Indexes created + `EXPLAIN ANALYZE` evidence (`index_demo.py`)
 - [ ] SQL injection demo + explanation
 - [ ] Transaction / isolation discussion + `FOR UPDATE` implemented
 - [ ] GCP VM deploy (nginx + uvicorn + Postgres, locked-down firewall)

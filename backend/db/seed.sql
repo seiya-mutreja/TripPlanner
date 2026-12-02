@@ -1,7 +1,6 @@
 -- Sample data shared by SQLite and Postgres. Run on a fresh database only.
 -- IDs are left out, so each table numbers its rows 1, 2, 3, ... in insert order.
 -- The comments record those IDs so later inserts can refer to them.
-PRAGMA foreign_keys = ON;
 
 -- 1 Chicago, 2 New York, 3 Paris, 4 Tokyo, 5 Toronto
 INSERT INTO Destinations (city, country) VALUES

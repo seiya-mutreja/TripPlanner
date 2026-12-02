@@ -85,7 +85,7 @@ function FilterForm({ initial, onRun, onClear }) {
           </select>
         </label>
         <label>
-          Traveler
+          Travel with
           <select value={f.traveler} onChange={(e) => set('traveler', e.target.value)}>
             <option value="">Any traveler</option>
             {travelers.map((t) => (
