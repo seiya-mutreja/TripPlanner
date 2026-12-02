@@ -533,13 +533,24 @@ All the SQL you run during the demo is in `backend/db/demo.sql`. Paste one secti
 - **Tried and rejected:** `Trips(destination_id, start_date)` for the report's filters only went from 51 to 42 ms. The report builds the `TripSummary` view for every trip in that city and only then keeps the user's trips, because Postgres can't apply `trip_id IN (SELECT ...)` inside the view's GROUP BY. Writing it as `trip_id = ANY(ARRAY(SELECT ...))` lets Postgres apply it first, which brings the report to 0.8 ms (not applied yet).
 - Postgres 18 can "skip scan" the `(trip_id, user_id)` index for `user_id = ?`, but it has to step through every trip, which is why the dedicated index still wins.
 
-### Transactions & isolation (6%), shown on Postgres
+### Transactions & isolation (6%): done, shown on Postgres
 
-- **Already in place:** saving a trip and its itinerary is atomic (`engine.begin()`).
-- **Concurrency scenario:** a trip shared by two travelers. User A adds an expensive activity while User B lowers the budget, so the "over budget?" check passes for both and the result is wrong. Another case: two users book the same day/time slot (the UNIQUE constraint catches it; one save fails and rolls back).
-- **SQLite vs Postgres:** SQLite allows only one writer at a time for the whole database, so it is effectively serializable but has low write concurrency, and it has no row locks. Postgres defaults to READ COMMITTED and has row-level locking.
-- **Choice:** READ COMMITTED for reads and reports. For saving a trip, `SELECT trip_id FROM Trips WHERE trip_id = :id FOR UPDATE` at the start of the update transaction, so the second editor waits. The alternative is SERIALIZABLE with a retry on serialization failure. Explain the tradeoff: correctness vs. throughput and retries. Demo it with two `psql` sessions.
-- Only run the `FOR UPDATE` line when `engine.dialect.name == "postgresql"`.
+`uv run python txn_demo.py` (from `backend/`, Postgres) runs each race below against the real API routes, with two throwaway accounts on one shared trip, then deletes them.
+
+**Transactions.** Every write is one `engine.begin()` block: a trip, its travelers and its itinerary are saved together or not at all. If any itinerary row is invalid (wrong city, clashing slot), the whole save rolls back.
+
+**Isolation level: READ COMMITTED** (Postgres's default, set explicitly in `db.py`). Each statement sees what was committed when it started, and writers lock only the rows they change, so saves to different trips never wait for each other. On its own it leaves three gaps in this app, each closed where it matters:
+
+| Race | What would go wrong | Fix | Demo shows |
+| --- | --- | --- | --- |
+| Two travelers save the same trip at the same moment | Both delete-and-reinsert the itinerary at once | `lock_trip_or_404` starts each change with `SELECT ... FOR UPDATE` on the trip row, so the second save waits | Second save returns 200 after waiting about 3 s for the first |
+| B saves a form loaded before A's save | B's form silently overwrites A's changes (lost update). No lock can catch this: the two saves are separate requests | `Trips.version`: the form sends the version it loaded; `UPDATE ... WHERE version = :version` changes 0 rows if anyone saved since, giving a 409 "reload" message | 409, and A's change survives |
+| The owner removes B while B's save waits | B's membership was checked before the lock, so the save would still go through | Lock first, then check membership in a separate statement, which under READ COMMITTED sees the latest committed travelers | B's save gets 404 and changes nothing |
+| A trip is saved while the report runs its 3 queries | The totals don't match the trip list | The report runs at REPEATABLE READ: one snapshot for all three queries. It only reads, so it never blocks a save or fails with a serialization error | After a concurrent save, REPEATABLE READ still shows the first numbers while READ COMMITTED shows the new ones |
+
+**Why not SERIALIZABLE everywhere?** Postgres would detect these conflicts as well, but by aborting one transaction with a serialization error that the app then has to retry, on every write path. The lost-update case would still need the version check, because it spans two requests. Row locks plus a version check give the same correctness here, with clear messages and no retry loops.
+
+**SQLite** has no row locks or isolation levels to choose: it allows one writer at a time for the whole database. `FOR UPDATE` is added only on Postgres. The version check works on both.
 
 ### Cloud deploy on a GCP VM (+1% course grade)
 
@@ -591,7 +602,7 @@ Policy reminders: you must be able to explain every line, verify against the off
 - [ ] `schema_postgres.sql`; app runs against Postgres locally
 - [x] Indexes created + `EXPLAIN ANALYZE` evidence (`index_demo.py`)
 - [ ] SQL injection demo + explanation
-- [ ] Transaction / isolation discussion + `FOR UPDATE` implemented
+- [x] Transaction / isolation discussion + `FOR UPDATE` implemented (`txn_demo.py`)
 - [ ] GCP VM deploy (nginx + uvicorn + Postgres, locked-down firewall)
 - [ ] README "AI Usage" section complete
 - [ ] GitHub link (+ live URL)

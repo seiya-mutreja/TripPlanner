@@ -49,6 +49,7 @@ CREATE TABLE Trips (
   budget          DECIMAL(10,2) NOT NULL CHECK (budget >= 0),
   invite_code        CHAR(12) UNIQUE,
   invite_expires_at  BIGINT,
+  version            INTEGER NOT NULL DEFAULT 1,
   CHECK (end_date >= start_date)
 );
 

@@ -2,6 +2,12 @@
 # Every write runs inside one `engine.begin()` block: it commits when the block finishes
 # and rolls back if anything inside raises, so a trip is never half-saved.
 #
+# Concurrency (plan.md §9). Several travelers can edit the same trip, so a write that changes
+# an existing trip first locks the trip's row (lock_trip_or_404). A second save of the same trip
+# waits until the first commits, instead of the two mixing their itinerary rows. Saves to
+# different trips don't wait for each other. Then the version check refuses a save made from a
+# form loaded before someone else's save, so one person's changes are never silently overwritten.
+#
 # Who can do what: anyone who has joined a trip can view and edit it; only the owner can
 # delete it or change its travelers. Anyone else gets a 404, as if it didn't exist.
 #
@@ -33,11 +39,13 @@ INSERT_TRIP = """
     RETURNING trip_id
 """
 
+# Only succeeds if nobody has saved the trip since this form loaded it (optimistic check).
 UPDATE_TRIP = """
     UPDATE Trips
     SET title = :title, destination_id = :destination_id,
-        start_date = :start_date, end_date = :end_date, budget = :budget
-    WHERE trip_id = :trip_id
+        start_date = :start_date, end_date = :end_date, budget = :budget,
+        version = version + 1
+    WHERE trip_id = :trip_id AND version = :version
 """
 
 # Postgres treats a bare text parameter in a SELECT list as text, and won't put text in a
@@ -61,6 +69,13 @@ INSERT_TRAVELER = """
 """
 
 CLASH_MESSAGE = "Could not save: unknown destination or a clashing time slot"
+STALE_MESSAGE = (
+    "Someone else saved changes to this trip while you were editing it. "
+    "Reload the page to see their changes, then make yours again."
+)
+
+# Postgres row lock. SQLite has no FOR UPDATE: it already lets only one transaction write at a time.
+FOR_UPDATE = " FOR UPDATE" if IS_POSTGRES else ""
 
 INVITE_SECONDS = 24 * 60 * 60
 # No 0/O or 1/I/L, so a code survives being read aloud. 12 characters is about 59 random bits.
@@ -119,13 +134,23 @@ def save_companions(conn, trip_id, trip, owner_id):
             )
 
 
-def trip_owner_or_404(conn, trip_id, user):
-    """The trip's owner_id if this user is on the trip; otherwise a 404."""
+def lock_trip_or_404(conn, trip_id, user):
+    """Lock the trip's row until this transaction ends, then return its owner_id if this user
+    is on the trip; otherwise a 404.
+
+    The lock comes first and the membership check second, as separate statements. Under READ
+    COMMITTED each statement sees what was committed when it starts, so after waiting for the
+    lock, the check sees the latest travelers. If the owner removed this user (or deleted the
+    trip) while they waited, the save is refused instead of going through."""
     owner_id = conn.execute(
-        text(f"SELECT owner_id FROM Trips WHERE trip_id = :trip_id AND {VISIBLE_TO_USER}"),
-        {"trip_id": trip_id, "user_id": user["user_id"]},
+        text(f"SELECT owner_id FROM Trips WHERE trip_id = :trip_id{FOR_UPDATE}"),
+        {"trip_id": trip_id},
     ).scalar_one_or_none()
-    if owner_id is None:
+    on_trip = owner_id is not None and conn.execute(
+        text("SELECT 1 FROM TripTravelers WHERE trip_id = :trip_id AND user_id = :user_id"),
+        {"trip_id": trip_id, "user_id": user["user_id"]},
+    ).first()
+    if not on_trip:
         raise HTTPException(404, "Trip not found")
     return owner_id
 
@@ -193,7 +218,7 @@ def list_trips(user=Depends(current_user)):
 def get_trip(trip_id: TripId, user=Depends(current_user)):
     trips = fetch_all(
         f"""
-        SELECT trip_id, title, owner_id, destination_id, start_date, end_date, budget
+        SELECT trip_id, title, owner_id, destination_id, start_date, end_date, budget, version
         FROM Trips
         WHERE trip_id = :trip_id AND {VISIBLE_TO_USER}
         """,
@@ -257,10 +282,16 @@ def create_trip(trip: TripIn, user=Depends(current_user)):
 
 @router.put("/trips/{trip_id}")
 def update_trip(trip_id: TripId, trip: TripIn, user=Depends(current_user)):
+    if trip.version is None:
+        raise HTTPException(400, "Missing the trip's version. Please reload the page.")
     try:
         with engine.begin() as conn:
-            owner_id = trip_owner_or_404(conn, trip_id, user)
-            conn.execute(text(UPDATE_TRIP), trip.params() | {"trip_id": trip_id})
+            owner_id = lock_trip_or_404(conn, trip_id, user)
+            updated = conn.execute(
+                text(UPDATE_TRIP), trip.params() | {"trip_id": trip_id, "version": trip.version}
+            ).rowcount
+            if updated == 0:
+                raise HTTPException(409, STALE_MESSAGE)
             # Simplest correct way to edit the itinerary: drop the old rows, insert the submitted ones.
             conn.execute(text("DELETE FROM TripActivities WHERE trip_id = :trip_id"), {"trip_id": trip_id})
             save_itinerary(conn, trip_id, trip)
@@ -269,13 +300,13 @@ def update_trip(trip_id: TripId, trip: TripIn, user=Depends(current_user)):
                 save_companions(conn, trip_id, trip, owner_id)
     except IntegrityError:
         raise HTTPException(409, CLASH_MESSAGE)
-    return {"trip_id": trip_id}
+    return {"trip_id": trip_id, "version": trip.version + 1}
 
 
 @router.delete("/trips/{trip_id}")
 def delete_trip(trip_id: TripId, user=Depends(current_user)):
     with engine.begin() as conn:
-        owner_id = trip_owner_or_404(conn, trip_id, user)
+        owner_id = lock_trip_or_404(conn, trip_id, user)
         if owner_id != user["user_id"]:
             raise HTTPException(403, "Only the person who created this trip can delete it")
         # ON DELETE CASCADE removes the trip's TripActivities and TripTravelers rows.
@@ -292,7 +323,7 @@ def normalize_code(code):
 def refresh_invite(trip_id: TripId, user=Depends(current_user)):
     """Replace the trip's code. The old one stops working immediately."""
     with engine.begin() as conn:
-        owner_id = trip_owner_or_404(conn, trip_id, user)
+        owner_id = lock_trip_or_404(conn, trip_id, user)
         if owner_id != user["user_id"]:
             raise HTTPException(403, "Only the person who created this trip can see its invite code")
         conn.execute(

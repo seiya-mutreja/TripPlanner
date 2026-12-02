@@ -129,6 +129,8 @@ class TripIn(BaseModel):
     budget: Decimal = Field(ge=0, max_digits=10, decimal_places=2)
     itinerary: list[ItineraryItem] = []
     travelers: list[TravelerIn] = Field(default=[], max_length=50)  # companions, not the owner
+    # The trip's version when the form was loaded. Required when editing (see update_trip).
+    version: int | None = Field(default=None, ge=1, le=MAX_ID)
 
     _check_title = field_validator("title")(no_control_chars)
 

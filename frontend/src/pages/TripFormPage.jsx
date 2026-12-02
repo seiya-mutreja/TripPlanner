@@ -77,6 +77,8 @@ export default function TripFormPage() {
           start_date: t.start_date,
           end_date: t.end_date,
           budget: String(t.budget),
+          // Sent back on save; the server refuses it if someone else saved in the meantime
+          version: t.version,
         })
         setIsOwner(t.is_owner)
         setInvite(t.invite ?? null)

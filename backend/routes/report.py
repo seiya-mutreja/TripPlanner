@@ -7,10 +7,16 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import bindparam, text
 
 from auth import current_user
-from db import engine
+from db import IS_POSTGRES, engine
 from models import MAX_ID, DbId
 
 router = APIRouter(prefix="/api", dependencies=[Depends(current_user)])
+
+# The report runs three queries (trips, stats, by category). At READ COMMITTED each would see the
+# data as of its own start, so a trip saved between them could make the totals disagree with the
+# list. REPEATABLE READ gives all three the same snapshot. The transaction only reads, so it never
+# blocks a save and never fails with a serialization error. (SQLite: one connection, no setting.)
+REPORT_SNAPSHOT = {"isolation_level": "REPEATABLE READ"} if IS_POSTGRES else {}
 
 # Allowed sort orders. The `sort` parameter only picks a key; it never reaches the SQL text.
 ORDER_BY = {
@@ -90,7 +96,7 @@ def report(
         user["user_id"], destination_id, traveler, category_ids, date_from, date_to, budget_min, budget_max
     )
 
-    with engine.connect() as conn:
+    with engine.connect().execution_options(**REPORT_SNAPSHOT) as conn:
         trips = run(conn, f"SELECT * FROM TripSummary s WHERE {where} ORDER BY {ORDER_BY[sort]}", params)
 
         stats = run(
