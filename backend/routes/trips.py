@@ -1,20 +1,8 @@
-# Trip CRUD endpoints under /api/trips. See plan.md §4.
-# Every write runs inside one `engine.begin()` block: it commits when the block finishes
-# and rolls back if anything inside raises, so a trip is never half-saved.
-#
-# Concurrency (plan.md §9). Several travelers can edit the same trip, so a write that changes
-# an existing trip first locks the trip's row (lock_trip_or_404). A second save of the same trip
-# waits until the first commits, instead of the two mixing their itinerary rows. Saves to
-# different trips don't wait for each other. Then the version check refuses a save made from a
-# form loaded before someone else's save, so one person's changes are never silently overwritten.
-#
-# Who can do what: anyone who has joined a trip can view and edit it; only the owner can
-# delete it or change its travelers. Anyone else gets a 404, as if it didn't exist.
-#
-# Joining: each trip has one invite code, visible only to its owner, and it's the only way
-# onto someone else's trip. Any number of people can use it (for group invites) until it
-# expires after 24 hours or the owner replaces it.
-# Emails aren't verified here, so an email address can't be trusted to grant access.
+# Trip CRUD endpoints under /api/trips, plus invite codes.
+# Each write is one transaction (engine.begin()), so a trip is never half-saved. Changes to an
+# existing trip lock its row first, and a version check refuses saves from out-of-date forms.
+# Travelers on a trip can view and edit it; only the owner can delete it or change its
+# travelers. Everyone else gets a 404. Joining requires the owner's invite code (24 hours).
 import re
 import secrets
 import time
@@ -48,13 +36,10 @@ UPDATE_TRIP = """
     WHERE trip_id = :trip_id AND version = :version
 """
 
-# Postgres treats a bare text parameter in a SELECT list as text, and won't put text in a
-# TIME column without a cast. SQLite has no TIME type (its CAST would turn '10:00' into the
-# number 10), so there the times stay plain parameters, stored as 'HH:MM' text.
+# Postgres needs a cast to put a text parameter in a TIME column; SQLite stores 'HH:MM' text.
 TIME_PARAM = "CAST(:{} AS TIME)" if IS_POSTGRES else ":{}"
 
-# Inserts the row only if the activity exists AND is in the trip's city.
-# If it inserts nothing, the route raises and the whole transaction rolls back.
+# Inserts nothing unless the activity is in the trip's city; the route then rolls back.
 INSERT_ITEM = f"""
     INSERT INTO TripActivities (trip_id, activity_id, day_number, start_time, end_time, notes)
     SELECT :trip_id, a.activity_id, :day_number,
@@ -74,7 +59,7 @@ STALE_MESSAGE = (
     "Reload the page to see their changes, then make yours again."
 )
 
-# Postgres row lock. SQLite has no FOR UPDATE: it already lets only one transaction write at a time.
+# Row lock on Postgres. SQLite has no FOR UPDATE (it allows one writer at a time anyway).
 FOR_UPDATE = " FOR UPDATE" if IS_POSTGRES else ""
 
 INVITE_SECONDS = 24 * 60 * 60
@@ -135,13 +120,8 @@ def save_companions(conn, trip_id, trip, owner_id):
 
 
 def lock_trip_or_404(conn, trip_id, user):
-    """Lock the trip's row until this transaction ends, then return its owner_id if this user
-    is on the trip; otherwise a 404.
-
-    The lock comes first and the membership check second, as separate statements. Under READ
-    COMMITTED each statement sees what was committed when it starts, so after waiting for the
-    lock, the check sees the latest travelers. If the owner removed this user (or deleted the
-    trip) while they waited, the save is refused instead of going through."""
+    """Lock the trip's row for this transaction, then return its owner_id if the user is on it
+    (else 404). Checking membership after the lock sees anyone removed while we waited."""
     owner_id = conn.execute(
         text(f"SELECT owner_id FROM Trips WHERE trip_id = :trip_id{FOR_UPDATE}"),
         {"trip_id": trip_id},

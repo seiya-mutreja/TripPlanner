@@ -1,6 +1,5 @@
-# Pydantic request models (TripIn, ItineraryItem, TravelerIn, InviteRedeemIn, SignupIn, LoginIn). See plan.md §4.
-# FastAPI runs these checks before any SQL, and returns a 422 with the message if one fails.
-# The database constraints stay in place as a second line of defence.
+# Pydantic request models. FastAPI runs these checks before any SQL and returns a 422 if one
+# fails; the database constraints remain a second line of defence.
 import re
 from datetime import date, time
 from decimal import Decimal

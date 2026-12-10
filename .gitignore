@@ -16,3 +16,9 @@ trips.db
 # OS / editor junk
 .DS_Store
 .Rhistory
+
+# Local editor / assistant settings
+.claude/
+
+# Private deployment notes
+DEPLOYMENT.md

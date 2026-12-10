@@ -1,9 +1,6 @@
-# Stage 3 transactions/isolation demo: three races between two travelers on one shared trip,
-# run against the real API routes. Postgres only. Run from backend/:  uv run python txn_demo.py
-#
-# It signs up two throwaway accounts, creates a trip, and deletes all of it at the end.
-# "Owner" holds a lock in a raw transaction to freeze time at the interesting moment, while
-# "Friend" calls the API from another thread.
+# Concurrency evidence: races between two travelers on one shared trip, through the real API.
+# Postgres only. Run from backend/:  uv run python txn_demo.py
+# Uses two throwaway accounts and a new trip, all deleted at the end.
 import secrets
 import threading
 import time

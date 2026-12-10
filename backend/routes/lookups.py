@@ -1,4 +1,4 @@
-# Dropdown/checkbox data endpoints: /api/destinations, /api/categories, /api/travelers, /api/activities. See plan.md §6.
+# Dropdown and checkbox data: /api/destinations, /api/categories, /api/travelers, /api/activities.
 from fastapi import APIRouter, Depends, Query
 
 from auth import current_user

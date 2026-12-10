@@ -1,6 +1,5 @@
-# Filtered report endpoint /api/report. See plan.md §5.
-# The WHERE clause is assembled only from the fixed condition strings below;
-# every user value is a bound parameter, never part of the SQL text.
+# Filtered report endpoint /api/report. The WHERE clause is built only from the fixed
+# condition strings below; every user value is a bound parameter.
 from datetime import date
 
 from fastapi import APIRouter, Depends, HTTPException, Query
@@ -12,10 +11,8 @@ from models import MAX_ID, DbId
 
 router = APIRouter(prefix="/api", dependencies=[Depends(current_user)])
 
-# The report runs three queries (trips, stats, by category). At READ COMMITTED each would see the
-# data as of its own start, so a trip saved between them could make the totals disagree with the
-# list. REPEATABLE READ gives all three the same snapshot. The transaction only reads, so it never
-# blocks a save and never fails with a serialization error. (SQLite: one connection, no setting.)
+# The three report queries share one REPEATABLE READ snapshot, so a save between them can't make
+# the stats disagree with the trip list. Read-only, so it never blocks a save.
 REPORT_SNAPSHOT = {"isolation_level": "REPEATABLE READ"} if IS_POSTGRES else {}
 
 # Allowed sort orders. The `sort` parameter only picks a key; it never reaches the SQL text.

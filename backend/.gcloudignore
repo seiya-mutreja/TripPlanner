@@ -1,0 +1,6 @@
+# Files `gcloud run deploy --source ./backend` must not upload
+.venv/
+.env
+*.db
+__pycache__/
+.DS_Store

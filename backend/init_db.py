@@ -1,4 +1,4 @@
-# Rebuilds the database from db/schema_*.sql, db/indexes.sql and db/seed.sql. See plan.md §3.
+# Rebuilds the database from db/schema_*.sql, db/indexes.sql and db/seed.sql.
 # Run from backend/:  uv run python init_db.py
 # WARNING: this deletes every row in the database DATABASE_URL points at, including Supabase.
 import os
@@ -41,8 +41,7 @@ def main():
             os.remove(db_file)
             print(f"Deleted {db_file}")
     elif dialect == "postgresql":
-        # Drop only this app's objects, not the whole public schema: on Supabase that
-        # schema also holds the permissions its own services rely on.
+        # Drop only this app's objects: Supabase's own services also use the public schema.
         run_script(POSTGRES_DROP)
         print(f"Dropped the old tables on {engine.url.host}")
     else:

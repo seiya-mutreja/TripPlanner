@@ -1,10 +1,6 @@
-# Stage 3 index evidence: EXPLAIN ANALYZE for the queries in db/indexes.sql, without and then with
-# their indexes. Postgres only. Run from backend/:  uv run python index_demo.py
-#
-# Everything happens in one transaction that is rolled back at the end, so the database is left
-# exactly as it was. The 26 seed trips are too few for an index to matter (Postgres just reads
-# the whole table), so the transaction first adds 50,000 trips from 5,000 made-up users.
-# While it runs (about 20 s), the dropped indexes lock their tables, so the app waits.
+# Index evidence: EXPLAIN ANALYZE for the queries in db/indexes.sql, without and with their indexes.
+# Postgres only. Run from backend/:  uv run python index_demo.py
+# Adds 50,000 trips inside one transaction and rolls it all back (about 20 s; the app waits meanwhile).
 import time
 
 from db import engine
